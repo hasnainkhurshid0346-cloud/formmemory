@@ -1,0 +1,23 @@
+{
+  "name": "@formmemory/types",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared TypeScript types for FormMemory",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "type-check": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "@formmemory/config": "workspace:*",
+    "typescript": "^5.7.2"
+  }
+}

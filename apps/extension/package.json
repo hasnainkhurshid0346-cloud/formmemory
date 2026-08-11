@@ -1,0 +1,34 @@
+{
+  "name": "@formmemory/extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FormMemory Chrome Extension",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:watch": "vite build --watch",
+    "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "lint": "eslint src --ext .ts,.tsx",
+    "clean": "node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});\""
+  },
+  "dependencies": {
+    "@formmemory/shared": "workspace:*",
+    "@formmemory/types": "workspace:*",
+    "@formmemory/validation": "workspace:*",
+    "@supabase/supabase-js": "^2.112.2",
+    "lucide-react": "^1.30.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@crxjs/vite-plugin": "^2.0.0-beta.28",
+    "@formmemory/config": "workspace:*",
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^26.2.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11"
+  }
+}
