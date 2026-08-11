@@ -19,19 +19,43 @@ export function ResetPasswordForm() {
   const [passwordUpdated, setPasswordUpdated] = useState(false);
 
   // Detect if user came from a reset link (they'll have a session)
-  useEffect(() => {
-    async function checkSession() {
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+ useEffect(() => {
+  async function checkSession() {
+    const supabase = createClient();
 
-      // If we have a session AND we're on the reset-password page,
-      // they probably clicked the reset email link
-      if (session) {
-        setMode('set_new_password');
+    // First, check if the URL has a hash fragment with an access_token
+    // (Supabase's password reset link format)
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const hashParams = new URLSearchParams(window.location.hash.substring(1));
+      const accessToken = hashParams.get('access_token');
+      const refreshToken = hashParams.get('refresh_token');
+      const type = hashParams.get('type');
+
+      if (accessToken && refreshToken && type === 'recovery') {
+        // Set the session from the URL tokens
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+
+        if (!sessionError) {
+          // Clear the URL hash so the tokens don't linger
+          window.history.replaceState(null, '', window.location.pathname);
+          setMode('set_new_password');
+          return;
+        }
       }
     }
-    void checkSession();
-  }, []);
+
+    // Fallback: check for existing session
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      setMode('set_new_password');
+    }
+  }
+
+  void checkSession();
+}, []);
 
   async function handleRequestReset(e: React.FormEvent) {
     e.preventDefault();
