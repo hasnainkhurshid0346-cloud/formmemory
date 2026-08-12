@@ -11,7 +11,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 
-const AUTH_PAGES = ['/login', '/register', '/verify-email', '/reset-password'];
+const AUTH_PAGES = ['/login', '/register', '/verify-email'];
+// Note: /reset-password removed — authenticated users need it
+// to complete their password reset flow
 
 const PROTECTED_PREFIXES = [
   '/dashboard',
