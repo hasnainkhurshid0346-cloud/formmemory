@@ -2,10 +2,12 @@
  * AuthManager
  *
  * Manages Supabase authentication for the extension.
- * Provides sign-up, sign-in, sign-out, password reset, and status queries.
- * Broadcasts auth state changes to all extension contexts.
  *
- * Stage 27: Also triggers sync on sign-in and deletes encryption key on sign-out.
+ * v2 (Fyllo): Uses OTP-based email verification instead of magic links.
+ *
+ * Sign up flow:
+ *   1. signUp(email, password) — sends 6-digit OTP to email
+ *   2. verifyOtp(email, token) — creates the account, user is signed in
  */
 
 import type { AuthUser as SupabaseUser } from '@supabase/supabase-js';
@@ -30,8 +32,6 @@ export class AuthManager {
   constructor() {
     this.initialize();
   }
-
-  // ─── Initialization ────────────────────────────────────────────────────
 
   private async initialize(): Promise<void> {
     try {
@@ -59,8 +59,6 @@ export class AuthManager {
     });
   }
 
-  // ─── State Management ──────────────────────────────────────────────────
-
   private applyUserState(user: SupabaseUser): void {
     this.currentUser = {
       id: user.id,
@@ -76,8 +74,6 @@ export class AuthManager {
     this.currentStatus = 'signed_out';
   }
 
-  // ─── Public API ────────────────────────────────────────────────────────
-
   getStatus(): AuthStatusResponse {
     return {
       status: this.currentStatus,
@@ -85,27 +81,90 @@ export class AuthManager {
     };
   }
 
+  /**
+   * Sign up with email + password. Sends 6-digit OTP to the email.
+   *
+   * If the email is already registered, throws with a specific error
+   * so the UI can prompt the user to sign in instead.
+   */
   async signUp(email: string, password: string): Promise<AuthSignUpResponse> {
     log.info(`Signing up: ${email}`);
-    const { data, error } = await supabase.auth.signUp({ email, password });
+
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+    });
 
     if (error) {
       log.warn('Sign up failed:', error.message);
       throw new Error(this.humanizeError(error.message));
     }
 
-    const requiresEmailVerification = data.session === null;
-
-    if (data.user) {
-      this.applyUserState(data.user);
-      void this.broadcastStateChange();
+    // If Supabase returns a user AND identities is empty, the email is already registered.
+    // This is Supabase's way of telling us without leaking existence.
+    if (data.user && data.user.identities && data.user.identities.length === 0) {
+      throw new Error(
+        'An account with this email already exists. Sign in to continue.'
+      );
     }
 
+    // Signup succeeded — OTP has been sent to email
+    // Session is null until OTP is verified
+    log.info(`OTP sent to ${email}`);
+
     return {
-      status: this.currentStatus,
-      user: this.currentUser,
-      requiresEmailVerification,
+      status: 'email_unverified',
+      user: null,
+      requiresEmailVerification: true,
     };
+  }
+
+  /**
+   * Verify the 6-digit OTP that was emailed to the user.
+   * On success, the user is signed in.
+   */
+  async verifyOtp(email: string, token: string): Promise<AuthStatusResponse> {
+    log.info(`Verifying OTP for: ${email}`);
+
+    const { data, error } = await supabase.auth.verifyOtp({
+      email,
+      token,
+      type: 'signup',
+    });
+
+    if (error) {
+      log.warn('OTP verification failed:', error.message);
+      throw new Error(this.humanizeError(error.message));
+    }
+
+    if (data.session?.user) {
+      this.applyUserState(data.session.user);
+      void this.broadcastStateChange();
+
+      // Trigger sync now that user is signed in
+      void syncManager.runSync().catch((err) => {
+        log.warn('Post-verify sync failed:', err);
+      });
+    }
+
+    return this.getStatus();
+  }
+
+  /**
+   * Resend the OTP email.
+   */
+  async resendOtp(email: string): Promise<void> {
+    log.info(`Resending OTP: ${email}`);
+
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+    });
+
+    if (error) {
+      log.warn('OTP resend failed:', error.message);
+      throw new Error(this.humanizeError(error.message));
+    }
   }
 
   async signIn(email: string, password: string): Promise<AuthStatusResponse> {
@@ -121,7 +180,6 @@ export class AuthManager {
       this.applyUserState(data.session.user);
       void this.broadcastStateChange();
 
-      // Stage 27: trigger initial sync in background
       void syncManager.runSync().catch((err) => {
         log.warn('Post-signin sync failed:', err);
       });
@@ -137,7 +195,6 @@ export class AuthManager {
       log.warn('Sign out error:', error.message);
     }
 
-    // Stage 27: delete local encryption key so a new sign-in starts clean
     try {
       await cryptoManager.deleteKey();
     } catch (err) {
@@ -151,7 +208,7 @@ export class AuthManager {
   async resetPassword(email: string): Promise<void> {
     log.info(`Password reset requested: ${email}`);
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: 'http://localhost:3000/reset-password',
+      redirectTo: 'https://fyllo-lilac.vercel.app/reset-password',
     });
 
     if (error) {
@@ -161,19 +218,8 @@ export class AuthManager {
   }
 
   async resendVerification(email: string): Promise<void> {
-    log.info(`Resend verification: ${email}`);
-    const { error } = await supabase.auth.resend({
-      type: 'signup',
-      email,
-    });
-
-    if (error) {
-      log.warn('Resend verification failed:', error.message);
-      throw new Error(this.humanizeError(error.message));
-    }
+    return this.resendOtp(email);
   }
-
-  // ─── Broadcasting ──────────────────────────────────────────────────────
 
   private async broadcastStateChange(): Promise<void> {
     const message: ExtensionMessage = {
@@ -191,20 +237,14 @@ export class AuthManager {
         if (tab.id === undefined) continue;
         if (tab.url && /^(chrome|about|chrome-extension|edge):/.test(tab.url)) continue;
 
-        chrome.tabs.sendMessage(tab.id, message).catch(() => {
-          // Silently ignore
-        });
+        chrome.tabs.sendMessage(tab.id, message).catch(() => {});
       }
 
-      chrome.runtime.sendMessage(message).catch(() => {
-        // Silently ignore
-      });
+      chrome.runtime.sendMessage(message).catch(() => {});
     } catch (error) {
       log.warn('Failed to broadcast auth state:', error);
     }
   }
-
-  // ─── Error Message Cleanup ─────────────────────────────────────────────
 
   private humanizeError(message: string): string {
     const lower = message.toLowerCase();
@@ -213,28 +253,32 @@ export class AuthManager {
       return 'Incorrect email or password.';
     }
     if (lower.includes('email not confirmed')) {
-      return 'Please verify your email before signing in. Check your inbox.';
+      return 'Please verify your email before signing in.';
     }
-    if (lower.includes('user already registered')) {
-      return 'An account with this email already exists. Try signing in instead.';
+    if (lower.includes('user already registered') || lower.includes('already been registered')) {
+      return 'An account with this email already exists. Sign in to continue.';
     }
     if (lower.includes('password should be at least')) {
       return 'Password must be at least 6 characters long.';
     }
-    if (lower.includes('unable to validate email')) {
+    if (lower.includes('unable to validate email') || lower.includes('invalid email')) {
       return 'That does not look like a valid email address.';
     }
-    if (lower.includes('rate limit')) {
-      return 'Too many requests. Please wait a moment and try again.';
+    if (lower.includes('rate limit') || lower.includes('too many requests')) {
+      return 'Too many requests. Please wait a few minutes and try again.';
     }
     if (lower.includes('for security purposes')) {
       return 'Please wait a moment before trying again.';
+    }
+    if (lower.includes('otp') && (lower.includes('invalid') || lower.includes('expired'))) {
+      return 'That code is invalid or expired. Request a new one.';
+    }
+    if (lower.includes('token has expired')) {
+      return 'The code expired. Request a new one.';
     }
 
     return message.charAt(0).toUpperCase() + message.slice(1);
   }
 }
-
-// ─── Singleton ─────────────────────────────────────────────────────────
 
 export const authManager = new AuthManager();

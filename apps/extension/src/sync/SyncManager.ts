@@ -5,6 +5,9 @@
  *
  * PUSH: Processes local queue → uploads encrypted data to Supabase
  * PULL: Downloads new rows from Supabase → decrypts → merges into IndexedDB
+ *
+ * v2 fix: Tombstone tracking so recently-deleted local records are not
+ * re-created by pull operations.
  */
 
 import { supabase } from '../shared/supabaseClient';
@@ -20,9 +23,15 @@ const log = createLogger('Sync');
 const LAST_SYNC_KEY = 'formmemory_last_sync_at';
 const SYNC_ENABLED_KEY = 'formmemory_sync_enabled';
 
+// Tombstone TTL — how long to remember deletions so pull doesn't resurrect
+const TOMBSTONE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
 class SyncManagerImpl {
   private isRunning = false;
   private lastError: string | null = null;
+
+  // Tombstones: id → timestamp when deleted
+  private tombstones = new Map<string, number>();
 
   async getStatus(): Promise<SyncStatus> {
     const [enabledResult, lastSyncedResult, pending] = await Promise.all([
@@ -55,6 +64,35 @@ class SyncManagerImpl {
     return result[SYNC_ENABLED_KEY] === true;
   }
 
+  /**
+   * Register a deletion so pull won't resurrect this id.
+   * Called by repositories after they enqueue a delete.
+   */
+  markDeleted(entityId: string): void {
+    this.tombstones.set(entityId, Date.now());
+    this.pruneTombstones();
+  }
+
+  /**
+   * Remove expired tombstones so the map doesn't grow forever.
+   */
+  private pruneTombstones(): void {
+    const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+    for (const [id, ts] of this.tombstones) {
+      if (ts < cutoff) {
+        this.tombstones.delete(id);
+      }
+    }
+  }
+
+  /**
+   * Check if an id was recently deleted locally.
+   */
+  private isTombstoned(entityId: string): boolean {
+    this.pruneTombstones();
+    return this.tombstones.has(entityId);
+  }
+
   async runSync(): Promise<{ pushed: number; pulled: number; errors: number }> {
     if (this.isRunning) {
       log.info('Sync already running, skipping');
@@ -79,23 +117,34 @@ class SyncManagerImpl {
     try {
       log.info('Starting sync');
 
+      // Push first — get local deletes to Supabase before pulling
       const pushResult = await this.pushLocalChanges(user.id);
       const pullResult = await this.pullRemoteChanges(user.id);
 
       await chrome.storage.local.set({ [LAST_SYNC_KEY]: Date.now() });
 
-      log.info(
-        `Sync complete — pushed ${pushResult.count}, pulled ${pullResult.count}, ` +
-        `errors ${pushResult.errors + pullResult.errors}`
-      );
+// Periodically clean up dead-lettered entries
+try {
+  const purged = await syncQueue.purgeDeadEntries();
+  if (purged > 0) {
+    log.info(`Purged ${purged} dead sync entries`);
+  }
+} catch (err) {
+  log.warn('Failed to purge dead entries:', err);
+}
 
-      this.broadcastSyncComplete();
+log.info(
+  `Sync complete — pushed ${pushResult.count}, pulled ${pullResult.count}, ` +
+  `errors ${pushResult.errors + pullResult.errors}`
+);
 
-      return {
-        pushed: pushResult.count,
-        pulled: pullResult.count,
-        errors: pushResult.errors + pullResult.errors,
-      };
+this.broadcastSyncComplete();
+
+return {
+  pushed: pushResult.count,
+  pulled: pullResult.count,
+  errors: pushResult.errors + pullResult.errors,
+};
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown sync error';
       this.lastError = msg;
@@ -138,66 +187,83 @@ class SyncManagerImpl {
   }
 
   private async pushProfile(
-    op: 'insert' | 'update' | 'delete',
-    id: string,
-    payload: Record<string, unknown>,
-    userId: string
-  ): Promise<void> {
-    if (op === 'delete') {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', id);
-      if (error) throw error;
-      return;
+  op: 'insert' | 'update' | 'delete',
+  id: string,
+  payload: Record<string, unknown>,
+  userId: string
+): Promise<void> {
+  if (op === 'delete') {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('id', id);
+
+    if (error) {
+      const msg = error.message.toLowerCase();
+      if (msg.includes('not found') || msg.includes('no rows')) {
+        return;
+      }
+      throw error;
     }
-
-    const record = {
-      id,
-      user_id: userId,
-      name: String(payload.name ?? ''),
-      description: payload.description ? String(payload.description) : null,
-      is_default: Boolean(payload.isDefault ?? false),
-      updated_at: new Date().toISOString(),
-    };
-
-    const { error } = await supabase.from('profiles').upsert(record);
-    if (error) throw error;
+    return;
   }
 
-  private async pushProfileField(
-    op: 'insert' | 'update' | 'delete',
-    id: string,
-    payload: Record<string, unknown>,
-    userId: string
-  ): Promise<void> {
-    if (op === 'delete') {
-      const { error } = await supabase
-        .from('profile_fields')
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', id);
-      if (error) throw error;
-      return;
+  const record = {
+    id,
+    user_id: userId,
+    name: String(payload.name ?? ''),
+    description: payload.description ? String(payload.description) : null,
+    is_default: Boolean(payload.isDefault ?? false),
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await supabase.from('profiles').upsert(record);
+  if (error) throw error;
+}
+
+private async pushProfileField(
+  op: 'insert' | 'update' | 'delete',
+  id: string,
+  payload: Record<string, unknown>,
+  userId: string
+): Promise<void> {
+  if (op === 'delete') {
+    // Delete is idempotent — if the row is already gone (e.g., deleted
+    // from another device or never pushed), treat as success.
+    const { error } = await supabase
+      .from('profile_fields')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      // Ignore "row not found" style errors — nothing to delete = success
+      const msg = error.message.toLowerCase();
+      if (msg.includes('not found') || msg.includes('no rows')) {
+        return;
+      }
+      throw error;
     }
-
-    const plaintextValue = String(payload.value ?? '');
-    const encryptedValue = await cryptoManager.encrypt(plaintextValue);
-
-    const record = {
-      id,
-      profile_id: String(payload.profileId ?? ''),
-      user_id: userId,
-      canonical_field: String(payload.canonicalField ?? ''),
-      label: payload.label ? String(payload.label) : null,
-      encrypted_value: encryptedValue,
-      value_hash: String(payload.valueHash ?? ''),
-      is_preferred: Boolean(payload.isPreferred ?? false),
-      updated_at: new Date().toISOString(),
-    };
-
-    const { error } = await supabase.from('profile_fields').upsert(record);
-    if (error) throw error;
+    return;
   }
+
+  const plaintextValue = String(payload.value ?? '');
+  const encryptedValue = await cryptoManager.encrypt(plaintextValue);
+
+  const record = {
+    id,
+    profile_id: String(payload.profileId ?? ''),
+    user_id: userId,
+    canonical_field: String(payload.canonicalField ?? ''),
+    label: payload.label ? String(payload.label) : null,
+    encrypted_value: encryptedValue,
+    value_hash: String(payload.valueHash ?? ''),
+    is_preferred: Boolean(payload.isPreferred ?? false),
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await supabase.from('profile_fields').upsert(record);
+  if (error) throw error;
+}
 
   // ─── PULL: cloud → local ────────────────────────────────────────────────
 
@@ -216,6 +282,12 @@ class SyncManagerImpl {
       errors += 1;
     } else {
       for (const cloudProfile of cloudProfiles ?? []) {
+        // Skip anything we just deleted locally
+        if (this.isTombstoned(cloudProfile.id)) {
+          log.info(`Skipping tombstoned profile ${cloudProfile.id}`);
+          continue;
+        }
+
         try {
           await profileRepository.upsertFromSync({
             id: cloudProfile.id,
@@ -245,6 +317,12 @@ class SyncManagerImpl {
       errors += 1;
     } else {
       for (const cloudField of cloudFields ?? []) {
+        // Skip anything we just deleted locally
+        if (this.isTombstoned(cloudField.id)) {
+          log.info(`Skipping tombstoned field ${cloudField.id}`);
+          continue;
+        }
+
         try {
           let plaintextValue: string;
           if (cryptoManager.isEncrypted(cloudField.encrypted_value)) {

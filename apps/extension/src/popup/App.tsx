@@ -49,7 +49,7 @@ import { CANONICAL_FIELD_LABELS, CANONICAL_FIELD_CATEGORIES } from '@formmemory/
 import { ProfileEditor } from './pages/ProfileEditor';
 import { SettingsPage } from './pages/SettingsPage';
 import { AuthPage } from './pages/AuthPage';
-
+import { FylloLogo } from './components/FylloLogo';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface BackgroundStatus {
@@ -953,10 +953,10 @@ function Header({
       <div style={styles.headerLeft}>
         <LogoMark />
         <div style={styles.headerText}>
-          <div style={styles.headerTitle}>FormMemory</div>
-          <div style={styles.headerSubtitle}>
-            {userEmail ? truncateEmail(userEmail) : 'Privacy-first autofill'}
-          </div>
+          <div style={styles.headerTitle}>Fyllo</div>
+<div style={styles.headerSubtitle}>
+  {userEmail ? truncateEmail(userEmail) : 'Privacy-first autofill'}
+</div>
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
@@ -979,13 +979,7 @@ function truncateEmail(email: string): string {
 }
 
 function LogoMark(): React.ReactElement {
-  return (
-    <div style={styles.logoMark}>
-      <div style={styles.logoInner}>
-        <span style={styles.logoText}>FM</span>
-      </div>
-    </div>
-  );
+  return <FylloLogo size={32} />;
 }
 
 function ConnectionBadge({ status }: { status: ConnectionStatus }): React.ReactElement {

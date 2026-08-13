@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "FormMemory",
+  "name": "Fyllo",
   "version": "0.1.0",
-  "description": "Privacy-first intelligent form autofill. Remember once, fill everywhere.",
+  "description": "Privacy-first intelligent form autofill. Fill once, remember always.",
 
   "icons": {
     "16": "icons/icon16.png",
@@ -19,7 +19,7 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "FormMemory"
+    "default_title": "Fyllo"
   },
 
   "background": {
@@ -41,13 +41,13 @@
     }
   ],
 
- "permissions": [
-  "storage",
-  "activeTab",
-  "scripting",
-  "notifications",
-  "alarms"
-],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "notifications",
+    "alarms"
+  ],
 
   "host_permissions": [
     "http://*/*",
@@ -59,6 +59,7 @@
       "resources": [
         "icons/*",
         "assets/*",
+        "logo.png",
         "src/lab/lab.html"
       ],
       "matches": [

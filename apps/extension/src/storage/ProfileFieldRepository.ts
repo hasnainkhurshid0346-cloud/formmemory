@@ -205,33 +205,38 @@ export class ProfileFieldRepository {
    * Delete a field permanently.
    */
   async delete(id: UUID): Promise<void> {
-    const tx = await localDB.writeTransaction(STORES.profileFields);
-    const store = tx.objectStore(STORES.profileFields);
-    await promisifyRequest(store.delete(id));
-    await promisifyTransaction(tx);
+  const tx = await localDB.writeTransaction(STORES.profileFields);
+  const store = tx.objectStore(STORES.profileFields);
+  await promisifyRequest(store.delete(id));
+  await promisifyTransaction(tx);
 
-    await this.enqueueSync('delete', id);
-  }
+  await this.enqueueSync('delete', id);
+
+  // Prevent pull from resurrecting this row while sync is in flight
+  const { syncManager } = await import('../sync/SyncManager');
+  syncManager.markDeleted(id);
+}
 
   /**
    * Delete all fields belonging to a profile.
    */
   async deleteAllForProfile(profileId: UUID): Promise<void> {
-    const fields = await this.findByProfile(profileId);
-    const tx = await localDB.writeTransaction(STORES.profileFields);
-    const store = tx.objectStore(STORES.profileFields);
+  const fields = await this.findByProfile(profileId);
+  const tx = await localDB.writeTransaction(STORES.profileFields);
+  const store = tx.objectStore(STORES.profileFields);
 
-    for (const field of fields) {
-      await promisifyRequest(store.delete(field.id));
-    }
-
-    await promisifyTransaction(tx);
-
-    // Enqueue individual deletes so sync catches up
-    for (const field of fields) {
-      await this.enqueueSync('delete', field.id);
-    }
+  for (const field of fields) {
+    await promisifyRequest(store.delete(field.id));
   }
+
+  await promisifyTransaction(tx);
+
+  const { syncManager } = await import('../sync/SyncManager');
+  for (const field of fields) {
+    await this.enqueueSync('delete', field.id);
+    syncManager.markDeleted(field.id);
+  }
+}
 
   /**
    * Purge orphaned soft-deleted records.

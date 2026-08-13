@@ -1,5 +1,5 @@
 /**
- * FormMemory Content Script
+ * Fyllo Content Script
  *
  * Runs inside every webpage the user visits. Responsibilities:
  *   1. Detect form fields
@@ -10,9 +10,9 @@
  *   6. Report everything to the background worker
  *   7. React to profile, learned-data, and settings changes
  *   8. Fill the form when the user clicks Fill Form
- *   9. Prompt to save new values via the LearningEngine
+ *   9. Queue new values for the batch learning prompt
  *   10. Offer to restore a previous session via FormRecoveryManager
- *   11. Render debug overlays when debug mode is enabled (Stage 16)
+ *   11. Render debug overlays when debug mode is enabled
  */
 
 import type {
@@ -32,6 +32,9 @@ import { debugOverlayManager } from '../debug/DebugOverlay';
 import { FieldIntelligenceEngine } from '../intelligence/FieldIntelligenceEngine';
 import { buildLearnedDataSnapshot } from '../intelligence/levels/Level7LearnedAliases';
 import { LearningEngine } from '../learning/LearningEngine';
+import { batchLearningQueue } from '../learning/BatchLearningQueue';
+import { BatchTriggerDetector } from '../learning/BatchTriggerDetector';
+import { BatchLearningPrompt } from '../learning/BatchLearningPrompt';
 import { MatchingEngine } from '../matching/MatchingEngine';
 import { FormRecoveryManager } from '../recovery/FormRecoveryManager';
 import { buildFormContext, type FormContext } from '../safety/FormContext';
@@ -67,7 +70,6 @@ let latestContext: FormContext = {
   },
 };
 
-// ── Now includes debugMode ──
 let userPreferences: Pick<UserPreferences, 'autofillMode' | 'safeMode' | 'debugMode'> = {
   autofillMode: 'suggest',
   safeMode: false,
@@ -76,7 +78,69 @@ let userPreferences: Pick<UserPreferences, 'autofillMode' | 'safeMode' | 'debugM
 
 let activeProfile: UserProfile | null = null;
 
+// ─── Batch Learning Setup (Fyllo v2) ─────────────────────────────────────────
+//
+// Circular reference: batchPrompt.onSessionDismiss needs batchTrigger,
+// batchTrigger.onTrigger needs batchPrompt.
+// We solve this by declaring batchTrigger with `let` first, then instantiating
+// batchPrompt (which captures the reference), then assigning batchTrigger.
+
+let batchTrigger: BatchTriggerDetector;
+
+const batchPrompt = new BatchLearningPrompt({
+  onSaveAll: async (entries) => {
+    log.info(`Saving ${entries.length} entries from batch prompt`);
+    for (const entry of entries) {
+      try {
+        await sendMessage({
+          type: 'SAVE_LEARNED_VALUE',
+          payload: {
+            canonicalField: entry.canonicalField,
+            value: entry.value,
+            label: entry.label,
+          },
+        });
+
+        // Also record the alias for this field's label
+        if (entry.descriptor.label) {
+          await sendMessage({
+            type: 'RECORD_LEARNED_ALIAS',
+            payload: {
+              label: entry.descriptor.label,
+              canonicalField: entry.canonicalField,
+            },
+          });
+        }
+      } catch (err) {
+        log.warn(`Failed to save entry for ${entry.canonicalField}:`, err);
+      }
+    }
+    log.info('Batch save complete');
+  },
+  onDismiss: () => {
+    log.info('User dismissed batch prompt');
+  },
+  onSessionDismiss: () => {
+    log.info('Muting batch trigger for the rest of this session');
+    batchTrigger.markSessionDismissed();
+  },
+});
+
+batchTrigger = new BatchTriggerDetector({
+  onTrigger: (reason) => {
+    if (batchLearningQueue.isEmpty()) return;
+    log.info(`Batch prompt triggered by: ${reason}`);
+    batchPrompt.show();
+  },
+  isQueueEmpty: () => batchLearningQueue.isEmpty(),
+});
+
+batchTrigger.start();
+
+// ─── Learning Engine ─────────────────────────────────────────────────────────
+
 const learningEngine = new LearningEngine({
+  batchTrigger,
   onSaveApproved: async ({ canonicalField, value, label }) => {
     try {
       const response = await sendMessage({
@@ -91,6 +155,8 @@ const learningEngine = new LearningEngine({
     }
   },
 });
+
+// ─── Recovery Manager ────────────────────────────────────────────────────────
 
 const recoveryManager = new FormRecoveryManager({
   fetchRecoverableSession: async ({ domain, formIdentifier }) => {
@@ -169,8 +235,6 @@ async function loadPreferences(): Promise<void> {
 /**
  * Apply a new settings object to the running engines and preferences.
  * Called on initial load and whenever SETTINGS_UPDATED arrives.
- *
- * Stage 16: also manages debug overlay lifecycle.
  */
 function applySettings(settings: UserPreferences): void {
   const wasDebugMode = userPreferences.debugMode;
@@ -316,14 +380,10 @@ function processFields(fields: FieldDescriptor[]): void {
 
   void sendFieldsDetected(fields, classifications, decisions);
 
-  // ── Stage 16: Debug overlays ─────────────────────────────────────────────
-  // Render overlays when debug mode is on.
-  // Destroy them when debug mode is off (handles the case where
-  // processFields runs before applySettings has a chance to clean up).
+  // Debug overlays
   if (userPreferences.debugMode) {
     debugOverlayManager.render(fields, classifications, decisions);
   } else {
-    // Only destroy if there are active overlays to avoid unnecessary work
     debugOverlayManager.destroy();
   }
 }
@@ -532,11 +592,8 @@ chrome.runtime.onMessage.addListener(
 
 // ─── Page Unload Cleanup ─────────────────────────────────────────────────────
 
-/**
- * Clean up debug overlays and stop the detector when the page navigates away.
- * Prevents memory leaks from lingering observers or DOM references.
- */
 window.addEventListener('beforeunload', () => {
+  batchTrigger.stop();
   debugOverlayManager.destroy();
   detector?.stop?.();
 });

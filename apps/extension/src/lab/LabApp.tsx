@@ -151,9 +151,11 @@ export function LabApp(): React.ReactElement {
       {/* ── Header ── */}
       <header style={styles.header}>
         <div style={styles.headerLeft}>
-          <div style={styles.logoMark}>
-            <span style={styles.logoText}>FM</span>
-          </div>
+          <img
+  src={chrome.runtime.getURL('logo.png')}
+  alt="Fyllo"
+  style={{ width: 36, height: 36, objectFit: 'contain' }}
+/>
           <div>
             <div style={styles.headerTitle}>
               <FlaskConical size={16} strokeWidth={2} color="var(--brand-600)" />

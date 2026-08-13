@@ -226,6 +226,44 @@ async function handleMessage(
         break;
       }
 
+      case 'AUTH_VERIFY_OTP': {
+  const payload = message.payload as { email: string; token: string } | undefined;
+  if (!payload?.email || !payload?.token) {
+    sendResponse({ success: false, error: 'Email and code are required' });
+    break;
+  }
+
+  try {
+    const result = await authManager.verifyOtp(payload.email, payload.token);
+    sendResponse({ success: true, data: result });
+  } catch (error) {
+    sendResponse({
+      success: false,
+      error: error instanceof Error ? error.message : 'Verification failed',
+    });
+  }
+  break;
+}
+
+case 'AUTH_RESEND_OTP': {
+  const payload = message.payload as { email: string } | undefined;
+  if (!payload?.email) {
+    sendResponse({ success: false, error: 'Email is required' });
+    break;
+  }
+
+  try {
+    await authManager.resendOtp(payload.email);
+    sendResponse({ success: true });
+  } catch (error) {
+    sendResponse({
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to resend',
+    });
+  }
+  break;
+}
+
       case "AUTH_STATUS_REQUEST": {
         sendResponse({ success: true, data: authManager.getStatus() });
         break;

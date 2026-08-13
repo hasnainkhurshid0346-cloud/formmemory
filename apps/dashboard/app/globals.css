@@ -12,7 +12,7 @@
   }
 
   body {
-    @apply bg-neutral-25 text-neutral-800;
+    @apply bg-neutral-50 text-neutral-800;
   }
 
   * {
@@ -28,8 +28,8 @@
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {

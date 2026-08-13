@@ -61,6 +61,14 @@ export type MessageType =
 | 'AUTH_RESET_PASSWORD'
 | 'AUTH_STATE_CHANGED'
 | 'AUTH_RESEND_VERIFICATION'
+
+| 'SYNC_TRIGGER'
+| 'SYNC_STATUS'
+| 'SYNC_SET_ENABLED'
+| 'SYNC_COMPLETE'
+
+| 'AUTH_VERIFY_OTP'
+| 'AUTH_RESEND_OTP'
   ;
 
 // ─── Payloads ────────────────────────────────────────────────────────────────
@@ -280,4 +288,18 @@ export interface ExtensionResponse<T = unknown> {
 
 export function createMessage<T>(type: MessageType, payload?: T): ExtensionMessage<T> {
   return { type, payload };
+}
+
+export interface AuthVerifyOtpPayload {
+  email: string;
+  token: string;  // the 6-digit code
+}
+
+export interface AuthResendOtpPayload {
+  email: string;
+}
+
+export interface AuthVerifyOtpResponse {
+  status: AuthStatus;
+  user: AuthUser | null;
 }

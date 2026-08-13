@@ -13,11 +13,12 @@ import {
   Settings,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { FylloLogo } from '@/components/ui/FylloLogo';
 
 const NAV_ITEMS = [
-  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/profiles', label: 'Profiles', icon: User },
-  { href: '/forms', label: 'Form History', icon: FileText },
+  { href: '/forms', label: 'Forms', icon: FileText },
   { href: '/websites', label: 'Websites', icon: Globe },
   { href: '/privacy', label: 'Privacy', icon: Shield },
   { href: '/security', label: 'Security', icon: Lock },
@@ -33,11 +34,9 @@ export function Sidebar() {
       {/* Logo */}
       <div className="px-6 py-5 border-b border-neutral-100">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center shadow-brand">
-            <span className="text-white text-xs font-bold tracking-tight">FM</span>
-          </div>
+          <FylloLogo size={32} />
           <span className="text-base font-bold text-neutral-900 tracking-tight">
-            FormMemory
+            Fyllo
           </span>
         </Link>
       </div>
@@ -68,6 +67,13 @@ export function Sidebar() {
           })}
         </ul>
       </nav>
+
+      {/* Footer branding */}
+      <div className="px-6 py-4 border-t border-neutral-100">
+        <p className="text-[11px] text-neutral-400 leading-relaxed">
+          Fill once. Remember always.
+        </p>
+      </div>
     </aside>
   );
 }

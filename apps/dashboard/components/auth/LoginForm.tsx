@@ -44,7 +44,7 @@ export function LoginForm() {
           Welcome back
         </h1>
         <p className="text-sm text-neutral-500 mt-1">
-          Sign in to your FormMemory account
+          Sign in to your Fyllo account
         </p>
       </div>
 
@@ -117,7 +117,7 @@ export function LoginForm() {
           Forgot your password?
         </Link>
         <div className="text-sm text-neutral-500">
-          New to FormMemory?{' '}
+          New to Fyllo?{' '}
           <Link
             href="/register"
             className="text-brand-600 hover:text-brand-700 font-semibold"

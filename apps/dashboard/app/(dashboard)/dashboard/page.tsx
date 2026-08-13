@@ -38,14 +38,14 @@ export default async function DashboardPage() {
       </div>
 
       <div className="mt-8 bg-brand-50 border border-brand-100 rounded-xl p-5">
-        <h2 className="text-sm font-semibold text-brand-800 mb-1">
-          You're all set up
-        </h2>
-        <p className="text-sm text-brand-700 leading-relaxed">
-          Your FormMemory account is ready. Profile management, form history, and
-          privacy controls will appear here as we build them.
-        </p>
-      </div>
+  <h2 className="text-sm font-semibold text-brand-800 mb-1">
+    Welcome to Fyllo
+  </h2>
+  <p className="text-sm text-brand-700 leading-relaxed">
+    Your account is ready. Add profile information to start filling forms
+    intelligently across the web.
+  </p>
+</div>
     </div>
   );
 }

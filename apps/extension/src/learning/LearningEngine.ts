@@ -2,12 +2,20 @@
  * LearningEngine
  *
  * WHAT: Orchestrates the "detect new value → check safety → check novelty →
- *       check rejection memory → show prompt → save on approval" flow.
+ *       check rejection memory → queue for batch review → save on approval" flow.
  * WHY:  This is the single entry point for turning user typing into
  *       new profile data.
- * HOW:  Uses FieldWatcher for blur signals, SafetyEngine for gating,
- *       NoveltyChecker for duplicate detection, RejectionMemory for
- *       "not now" respect, and LearningPrompt for the UI.
+ *
+ * ARCHITECTURE (Fyllo v2 — Batch Learning):
+ *
+ * Old: Each qualifying field showed its own popup on blur.
+ * New: Qualifying fields are silently queued in the BatchLearningQueue.
+ *      One consolidated prompt appears when the user finishes filling
+ *      (form submit, page navigation, or idle timeout).
+ *
+ * This engine now ONLY populates the queue. The queue → prompt lifecycle
+ * is managed by BatchTriggerDetector + BatchLearningPrompt (wired in
+ * content/index.ts).
  */
 
 import type {
@@ -18,11 +26,12 @@ import type {
 } from '@formmemory/types';
 import { CANONICAL_FIELD_LABELS } from '@formmemory/types';
 import { aliasManager } from './AliasManager';
+import { batchLearningQueue } from './BatchLearningQueue';
+import type { BatchTriggerDetector } from './BatchTriggerDetector';
 import type { FormContext } from '../safety/FormContext';
 import { safetyEngine } from '../safety/SafetyEngine';
 import { createLogger } from '../shared/logger';
 import { FieldWatcher } from './FieldWatcher';
-import { showLearningPrompt } from './LearningPrompt';
 import { noveltyChecker } from './NoveltyChecker';
 import { rejectionMemory } from './RejectionMemory';
 
@@ -33,13 +42,23 @@ const DEBOUNCE_MS = 500;
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface LearningEngineOptions {
-  /** Called when the user approves saving a value. */
+  /**
+   * Called when the batch prompt saves a set of entries.
+   * The content script wires this to the SAVE_LEARNED_VALUE message.
+   */
   onSaveApproved: (input: {
     canonicalField: CanonicalFieldType;
     value: string;
     label: string | null;
     fieldLabel: string | null;
   }) => Promise<void>;
+
+  /**
+   * The trigger detector responsible for deciding when to show the
+   * batch prompt. LearningEngine notifies it every time it queues
+   * a new entry (so it can reset its idle timer).
+   */
+  batchTrigger: BatchTriggerDetector;
 }
 
 interface CurrentState {
@@ -109,9 +128,36 @@ export class LearningEngine {
     this.state.enabled = enabled;
     if (!enabled) {
       this.watcher.stop();
+      batchLearningQueue.clear();
     } else {
       this.watcher.watch(this.state.descriptors);
     }
+  }
+
+  /**
+   * Expose the save-approved callback so the batch prompt (wired in
+   * content/index.ts) can invoke it for each entry when the user
+   * clicks "Save all".
+   */
+  async saveEntry(input: {
+    canonicalField: CanonicalFieldType;
+    value: string;
+    label: string | null;
+    fieldLabel: string | null;
+    fieldDescriptorLabel: string | null;
+  }): Promise<void> {
+    await this.options.onSaveApproved({
+      canonicalField: input.canonicalField,
+      value: input.value,
+      label: input.label,
+      fieldLabel: input.fieldLabel,
+    });
+
+    // Also try to record a learned alias for the label used on this field
+    await aliasManager.maybeRecordAlias({
+      label: input.fieldDescriptorLabel,
+      canonicalField: input.canonicalField,
+    });
   }
 
   /**
@@ -121,6 +167,7 @@ export class LearningEngine {
     this.watcher.stop();
     for (const timer of this.debounceTimers.values()) window.clearTimeout(timer);
     this.debounceTimers.clear();
+    batchLearningQueue.clear();
   }
 
   // ─── Internal ────────────────────────────────────────────────────────────
@@ -150,6 +197,9 @@ export class LearningEngine {
     const classification = this.state.classifications[descriptorIndex];
     if (!classification) return;
 
+    // Empty values are noise — never queue
+    if (!typedValue || typedValue.trim().length === 0) return;
+
     // Safety gate — this is the authoritative check
     const safety = safetyEngine.shouldLearn({
       descriptor,
@@ -173,7 +223,9 @@ export class LearningEngine {
       profile: this.state.profile,
     });
     if (!novelty.isNovel) {
-      log.info(`Value already stored for ${classification.canonicalField} — skipping prompt`);
+      log.info(
+        `Value already stored for ${classification.canonicalField} — not queueing`
+      );
       return;
     }
 
@@ -184,15 +236,17 @@ export class LearningEngine {
       canonicalField: classification.canonicalField,
     });
     if (rejected) {
-      log.info(`User previously rejected this value on ${descriptor.domain} — skipping prompt`);
+      log.info(
+        `User previously rejected this value on ${descriptor.domain} — not queueing`
+      );
       return;
     }
 
-    // All checks passed. Show the prompt.
-    this.showPrompt({ descriptor, classification, typedValue });
+    // All checks passed. Queue for batch review.
+    this.queueForBatch({ descriptor, classification, typedValue });
   }
 
-  private showPrompt(params: {
+  private queueForBatch(params: {
     descriptor: FieldDescriptor;
     classification: FieldClassification;
     typedValue: string;
@@ -204,37 +258,19 @@ export class LearningEngine {
       String(classification.canonicalField);
 
     log.info(
-      `Showing learning prompt for ${classification.canonicalField} on ${descriptor.domain}`
+      `Queued ${classification.canonicalField} for batch review on ${descriptor.domain}`
     );
 
-    showLearningPrompt({
-      fieldLabel: descriptor.label ?? descriptor.htmlName ?? 'this field',
-      canonicalFieldLabel: canonicalLabel,
+    batchLearningQueue.upsert({
+      fieldId: descriptor.id,
+      canonicalField: classification.canonicalField as CanonicalFieldType,
+      fieldLabel: canonicalLabel,
       value: typedValue,
-           onSave: () => {
-        // Fire the actual save asynchronously
-        void (async () => {
-          await this.options.onSaveApproved({
-            canonicalField: classification.canonicalField as CanonicalFieldType,
-            value: typedValue,
-            label: null,
-            fieldLabel: descriptor.label,
-          });
-
-          // Also try to record a learned alias for the label used on this field
-          await aliasManager.maybeRecordAlias({
-            label: descriptor.label,
-            canonicalField: classification.canonicalField as CanonicalFieldType,
-          });
-        })();
-      },
-      onDismiss: () => {
-        void rejectionMemory.record({
-          domain: descriptor.domain,
-          value: typedValue,
-          canonicalField: classification.canonicalField,
-        });
-      },
+      label: null,
+      descriptor,
     });
+
+    // Poke the trigger detector so its idle timer resets
+    this.options.batchTrigger.onQueueActivity();
   }
 }

@@ -148,7 +148,7 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
         </button>
         <div style={styles.headerCenter}>
           <div style={styles.headerTitle}>Settings</div>
-          <div style={styles.headerSubtitle}>Customize FormMemory</div>
+          <div style={styles.headerSubtitle}>Customize Fyllo</div>
         </div>
         <SaveIndicator status={saveStatus} />
       </header>
@@ -175,7 +175,7 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
                 <div style={styles.settingInfo}>
                   <div style={styles.settingLabel}>Fill mode</div>
                   <div style={styles.settingDescription}>
-                    How FormMemory fills form fields
+                    How Fyllo fills form fields
                   </div>
                 </div>
               </div>

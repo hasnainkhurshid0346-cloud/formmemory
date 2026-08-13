@@ -118,35 +118,40 @@ export class ProfileRepository {
     return updated;
   }
 
-  async softDelete(id: UUID): Promise<void> {
-    const tx = await localDB.writeTransaction(STORES.profiles);
-    const store = tx.objectStore(STORES.profiles);
-    const existing = (await promisifyRequest(store.get(id))) as StoredProfile | undefined;
+ async softDelete(id: UUID): Promise<void> {
+  const tx = await localDB.writeTransaction(STORES.profiles);
+  const store = tx.objectStore(STORES.profiles);
+  const existing = (await promisifyRequest(store.get(id))) as StoredProfile | undefined;
 
-    if (!existing) {
-      throw new Error(`Profile ${id} not found`);
-    }
-
-    const updated: StoredProfile = {
-      ...existing,
-      deletedAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-
-    await promisifyRequest(store.put(updated));
-    await promisifyTransaction(tx);
-
-    await this.enqueueSync('delete', id);
+  if (!existing) {
+    throw new Error(`Profile ${id} not found`);
   }
 
+  const updated: StoredProfile = {
+    ...existing,
+    deletedAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+
+  await promisifyRequest(store.put(updated));
+  await promisifyTransaction(tx);
+
+  await this.enqueueSync('delete', id);
+
+  const { syncManager } = await import('../sync/SyncManager');
+  syncManager.markDeleted(id);
+}
   async hardDelete(id: UUID): Promise<void> {
-    const tx = await localDB.writeTransaction(STORES.profiles);
-    const store = tx.objectStore(STORES.profiles);
-    await promisifyRequest(store.delete(id));
-    await promisifyTransaction(tx);
+  const tx = await localDB.writeTransaction(STORES.profiles);
+  const store = tx.objectStore(STORES.profiles);
+  await promisifyRequest(store.delete(id));
+  await promisifyTransaction(tx);
 
-    await this.enqueueSync('delete', id);
-  }
+  await this.enqueueSync('delete', id);
+
+  const { syncManager } = await import('../sync/SyncManager');
+  syncManager.markDeleted(id);
+}
 
   private async enqueueSync(
     operation: 'insert' | 'update' | 'delete',
