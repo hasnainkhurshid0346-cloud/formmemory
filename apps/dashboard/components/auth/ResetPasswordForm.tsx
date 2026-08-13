@@ -17,54 +17,71 @@ export function ResetPasswordForm() {
   const [error, setError] = useState<string | null>(null);
   const [linkSent, setLinkSent] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [showCreateAccountLink, setShowCreateAccountLink] = useState(false);
 
-  // Detect if user came from a reset link (they'll have a session)
- useEffect(() => {
-  async function checkSession() {
-    const supabase = createClient();
+  // Detect if user came from a reset link (they'll have a session or tokens in URL)
+  useEffect(() => {
+    async function checkSession() {
+      const supabase = createClient();
 
-    // First, check if the URL has a hash fragment with an access_token
-    // (Supabase's password reset link format)
-    if (typeof window !== 'undefined' && window.location.hash) {
-      const hashParams = new URLSearchParams(window.location.hash.substring(1));
-      const accessToken = hashParams.get('access_token');
-      const refreshToken = hashParams.get('refresh_token');
-      const type = hashParams.get('type');
+      // Check if the URL has a hash fragment with tokens (Supabase's password reset format)
+      if (typeof window !== 'undefined' && window.location.hash) {
+        const hashParams = new URLSearchParams(window.location.hash.substring(1));
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        const type = hashParams.get('type');
 
-      if (accessToken && refreshToken && type === 'recovery') {
-        // Set the session from the URL tokens
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
+        if (accessToken && refreshToken && type === 'recovery') {
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
 
-        if (!sessionError) {
-          // Clear the URL hash so the tokens don't linger
-          window.history.replaceState(null, '', window.location.pathname);
-          setMode('set_new_password');
-          return;
+          if (!sessionError) {
+            window.history.replaceState(null, '', window.location.pathname);
+            setMode('set_new_password');
+            setIsCheckingSession(false);
+            return;
+          }
         }
       }
+
+      // Fallback: check for existing session (user might have clicked reset while signed in)
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        setMode('set_new_password');
+      }
+
+      setIsCheckingSession(false);
     }
 
-    // Fallback: check for existing session
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      setMode('set_new_password');
-    }
-  }
-
-  void checkSession();
-}, []);
+    void checkSession();
+  }, []);
 
   async function handleRequestReset(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setShowCreateAccountLink(false);
     setIsSubmitting(true);
 
     const supabase = createClient();
+
+    // Check if email exists first
+    const { data: exists, error: checkError } = await supabase.rpc('check_email_exists', {
+      email_to_check: email,
+    });
+
+    if (!checkError && exists === false) {
+      setError('No account found with this email.');
+      setShowCreateAccountLink(true);
+      setIsSubmitting(false);
+      return;
+    }
+
+    // Email exists (or check failed — proceed anyway for security)
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      redirectTo: `${window.location.origin}/reset-password`,
     });
 
     if (resetError) {
@@ -102,11 +119,19 @@ export function ResetPasswordForm() {
     setPasswordUpdated(true);
     setIsSubmitting(false);
 
-    // Redirect after 2 seconds
     setTimeout(() => {
       router.push('/dashboard');
       router.refresh();
     }, 2000);
+  }
+
+  // ── Loading state while checking session ──
+  if (isCheckingSession) {
+    return (
+      <div className="text-center py-8">
+        <Loader2 size={20} className="animate-spin mx-auto text-brand-500" />
+      </div>
+    );
   }
 
   // ── Password updated success screen ──
@@ -224,7 +249,17 @@ export function ResetPasswordForm() {
       {error && (
         <div className="flex items-start gap-2 p-3 mb-4 bg-error-50 border border-error-200 rounded-lg text-sm text-error-700">
           <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />
-          <span>{error}</span>
+          <div className="flex-1">
+            <div>{error}</div>
+            {showCreateAccountLink && (
+              <Link
+                href="/register"
+                className="inline-block mt-1 text-xs font-semibold text-error-700 underline"
+              >
+                Create an account
+              </Link>
+            )}
+          </div>
         </div>
       )}
 
@@ -238,7 +273,11 @@ export function ResetPasswordForm() {
             <input
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError(null);
+                setShowCreateAccountLink(false);
+              }}
               required
               autoFocus
               autoComplete="email"

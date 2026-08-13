@@ -205,17 +205,32 @@ export class AuthManager {
     void this.broadcastStateChange();
   }
 
-  async resetPassword(email: string): Promise<void> {
-    log.info(`Password reset requested: ${email}`);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: 'https://fyllo-lilac.vercel.app/reset-password',
-    });
+ async resetPassword(email: string): Promise<void> {
+  log.info(`Password reset requested: ${email}`);
 
-    if (error) {
-      log.warn('Password reset failed:', error.message);
-      throw new Error(this.humanizeError(error.message));
-    }
+  // Check if email exists first
+  const { data: exists, error: checkError } = await supabase.rpc('check_email_exists', {
+    email_to_check: email,
+  });
+
+  if (checkError) {
+    log.warn('Email check failed:', checkError.message);
+    // Continue anyway — better UX than blocking on a check failure
+  } else if (exists === false) {
+    throw new Error(
+      'No account found with this email. Create an account first.'
+    );
   }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: 'https://fyllo-lilac.vercel.app/reset-password',
+  });
+
+  if (error) {
+    log.warn('Password reset failed:', error.message);
+    throw new Error(this.humanizeError(error.message));
+  }
+}
 
   async resendVerification(email: string): Promise<void> {
     return this.resendOtp(email);

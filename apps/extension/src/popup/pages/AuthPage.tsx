@@ -180,9 +180,9 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps): React.Reac
   }
 
   async function verifyOtp(): Promise<void> {
-    if (otpCode.length !== 6) {
-      throw new Error('Enter the 6-digit code from your email.');
-    }
+    if (otpCode.length !== 8) {
+  throw new Error('Enter the 8-digit code from your email.');
+}
 
     const response = await chrome.runtime.sendMessage({
       type: 'AUTH_VERIFY_OTP',
@@ -295,7 +295,7 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps): React.Reac
           <div style={styles.iconLarge}>
             <Mail size={28} strokeWidth={1.5} color="var(--brand-600)" />
           </div>
-          <h1 style={styles.headline}>Enter the 6-digit code</h1>
+          <h1 style={styles.headline}>Enter the 8-digit code</h1>
           <p style={styles.subheadline}>
             We sent a code to <strong>{pendingEmail}</strong>. It expires in 10 minutes.
           </p>
@@ -308,12 +308,12 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps): React.Reac
 
             <button
               type="submit"
-              disabled={isSubmitting || otpCode.length !== 6}
-              style={{
-                ...styles.primaryButton,
-                opacity: otpCode.length === 6 && !isSubmitting ? 1 : 0.5,
-                cursor: otpCode.length === 6 && !isSubmitting ? 'pointer' : 'not-allowed',
-              }}
+             disabled={isSubmitting || otpCode.length !== 8}
+style={{
+  ...styles.primaryButton,
+  opacity: otpCode.length === 8 && !isSubmitting ? 1 : 0.5,
+  cursor: otpCode.length === 8 && !isSubmitting ? 'pointer' : 'not-allowed',
+}}
             >
               {isSubmitting ? (
                 <>
@@ -413,12 +413,18 @@ export function AuthPage({ onAuthenticated, onSkip }: AuthPageProps): React.Reac
         <p style={styles.subheadline}>{subheadline}</p>
 
         {error && (
-          <ErrorBanner
-            message={error}
-            actionLabel={error.includes('already exists') ? 'Sign in instead' : undefined}
-            onAction={error.includes('already exists') ? () => void switchToSignIn() : undefined}
-          />
-        )}
+  <ErrorBanner
+    message={error}
+    {...(error.includes('already exists') && {
+      actionLabel: 'Sign in instead',
+      onAction: () => void switchToSignIn(),
+    })}
+    {...(error.includes('No account found') && {
+      actionLabel: 'Create account',
+      onAction: () => switchToSignUp(),
+    })}
+  />
+)}
         {info && <InfoBanner message={info} />}
 
         <form onSubmit={(e) => void handleSubmit(e)} style={styles.form}>
@@ -541,12 +547,12 @@ function OtpInput({
     const digit = char.replace(/\D/g, '').slice(-1);
     const newValue = value.split('');
     newValue[index] = digit;
-    const joined = newValue.join('').slice(0, 6);
+    const joined = newValue.join('').slice(0, 8);
     onChange(joined);
 
-    if (digit && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
+    if (digit && index < 7) {
+  inputRefs.current[index + 1]?.focus();
+}
   }
 
   function handleKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>): void {
@@ -556,24 +562,23 @@ function OtpInput({
     if (e.key === 'ArrowLeft' && index > 0) {
       inputRefs.current[index - 1]?.focus();
     }
-    if (e.key === 'ArrowRight' && index < 5) {
+    if (e.key === 'ArrowRight' && index < 7) {
       inputRefs.current[index + 1]?.focus();
     }
   }
 
   function handlePaste(e: React.ClipboardEvent<HTMLInputElement>): void {
     e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (pasted) {
-      onChange(pasted);
-      const lastIndex = Math.min(pasted.length - 1, 5);
-      inputRefs.current[lastIndex]?.focus();
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 8);
+if (pasted) {
+  onChange(pasted);
+  const lastIndex = Math.min(pasted.length - 1, 7);
     }
   }
 
   return (
     <div style={styles.otpContainer}>
-      {[0, 1, 2, 3, 4, 5].map((i) => (
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
         <input
           key={i}
           ref={(el) => {
@@ -747,15 +752,15 @@ const styles = {
     fontFamily: 'inherit',
   },
   otpContainer: {
-    display: 'flex',
-    justifyContent: 'center',
-    gap: 8,
-    margin: '8px 0 4px',
-  },
+  display: 'flex',
+  justifyContent: 'center',
+  gap: 6,
+  margin: '8px 0 4px',
+},
   otpInput: {
-    width: 40,
-    height: 48,
-    fontSize: 20,
+    width: 32,
+  height: 44,
+  fontSize: 18,
     fontWeight: 700,
     textAlign: 'center' as const,
     color: 'var(--text-primary)',
