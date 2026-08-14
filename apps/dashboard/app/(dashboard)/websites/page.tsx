@@ -4,7 +4,7 @@ import { AddDomainDialog } from '@/components/websites/AddDomainDialog';
 import { DomainRow } from '@/components/websites/DomainRow';
 
 export const metadata = {
-  title: 'Websites — FormMemory',
+  title: 'Websites — Fyllo',
 };
 
 interface DomainPermissionRow {
@@ -48,7 +48,7 @@ export default async function WebsitesPage() {
             Websites
           </h1>
           <p className="text-sm text-neutral-500 mt-1">
-            Control which sites FormMemory can interact with.
+            Control which sites Fyllo can interact with.
           </p>
         </div>
         <AddDomainDialog />
@@ -81,7 +81,7 @@ export default async function WebsitesPage() {
       <div className="mt-6 bg-brand-50 border border-brand-100 rounded-xl p-4">
         <p className="text-xs text-brand-700 leading-relaxed">
           <strong>Default behavior:</strong> Websites without an explicit rule use{' '}
-          <em>ask</em>. FormMemory always blocks payment pages, banking sites, and
+          <em>ask</em>. Fyllo always blocks payment pages, banking sites, and
           fields marked as sensitive — even on domains you allow.
         </p>
       </div>
@@ -122,7 +122,7 @@ function EmptyState() {
         No custom rules yet
       </h3>
       <p className="text-sm text-neutral-500 max-w-sm mx-auto">
-        Add a domain to explicitly allow, ask, or block FormMemory on that site.
+        Add a domain to explicitly allow, ask, or block Fyllo on that site.
       </p>
     </div>
   );

@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata = {
-  title: 'Dashboard — FormMemory',
+  title: 'Dashboard — Fyllo',
 };
 
 export default async function DashboardPage() {

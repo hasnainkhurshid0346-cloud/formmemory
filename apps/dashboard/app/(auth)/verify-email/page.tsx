@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Mail } from 'lucide-react';
 
 export const metadata = {
-  title: 'Verify email — FormMemory',
+  title: 'Verify email — Fyllo',
 };
 
 export default function VerifyEmailPage() {

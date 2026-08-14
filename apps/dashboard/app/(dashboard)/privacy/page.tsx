@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { PrivacyClient } from './privacy-client';
 
 export const metadata = {
-  title: 'Privacy Center — FormMemory',
+  title: 'Privacy Center — Fyllo',
 };
 
 export default async function PrivacyPage() {

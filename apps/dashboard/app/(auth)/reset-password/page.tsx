@@ -1,7 +1,7 @@
 import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 
 export const metadata = {
-  title: 'Reset password — FormMemory',
+  title: 'Reset password — Fyllo',
 };
 
 export default function ResetPasswordPage() {

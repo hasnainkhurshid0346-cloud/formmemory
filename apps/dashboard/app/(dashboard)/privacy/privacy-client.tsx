@@ -42,7 +42,7 @@ export function PrivacyClient({ counts, userEmail }: Props) {
           />
           <DeleteRow
             title="All learned data"
-            description="Clear all learned aliases and user corrections. FormMemory will start fresh."
+            description="Clear all learned aliases and user corrections. Fyllo will start fresh."
             count={counts.aliases + counts.corrections}
             handler={deleteAllLearnedData}
             confirmText="Delete all learned aliases and corrections?"

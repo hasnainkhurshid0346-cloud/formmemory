@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { LoginForm } from '@/components/auth/LoginForm';
 
 export const metadata = {
-  title: 'Sign in — FormMemory',
+  title: 'Sign in — Fyllo',
 };
 
 export default function LoginPage() {

@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { CreateProfileDialog } from '@/components/profiles/CreateProfileDialog';
 
 export const metadata = {
-  title: 'Profiles — FormMemory',
+  title: 'Profiles — Fyllo',
 };
 
 export default async function ProfilesPage() {
