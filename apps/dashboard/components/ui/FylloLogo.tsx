@@ -1,8 +1,3 @@
-/**
- * FylloLogo — Reusable brand logo
- * Uses the logo.png from /public.
- */
-
 import Image from 'next/image';
 
 interface FylloLogoProps {
