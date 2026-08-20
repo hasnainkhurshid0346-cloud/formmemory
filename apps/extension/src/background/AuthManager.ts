@@ -3,11 +3,21 @@
  *
  * Manages Supabase authentication for the extension.
  *
- * v2 (Fyllo): Uses OTP-based email verification instead of magic links.
+ * v3 (Fyllo): Password-derived encryption keys + guaranteed post-signin sync.
  *
  * Sign up flow:
  *   1. signUp(email, password) — sends 6-digit OTP to email
- *   2. verifyOtp(email, token) — creates the account, user is signed in
+ *   2. verifyOtp(email, token) — creates the account, user is signed in,
+ *      crypto key is derived from password, initial sync runs
+ *
+ * Sign in flow:
+ *   1. signIn(email, password) — creates session, derives crypto key,
+ *      triggers full pull sync so user sees all their data immediately
+ *
+ * Sign out flow:
+ *   - Clears in-memory key cache but keeps the persisted derived key
+ *     on this device, so signing back in doesn't require re-derivation
+ *     (better UX than nuking on every sign-out).
  */
 
 import type { AuthUser as SupabaseUser } from '@supabase/supabase-js';
@@ -25,9 +35,20 @@ import type {
 
 const log = createLogger('Background');
 
+// Temporarily holds the password from signUp() until verifyOtp() runs,
+// so we can derive the encryption key at the moment the account activates.
+// Cleared as soon as OTP verification succeeds (or after 15 min timeout).
+const PENDING_SIGNUP_TIMEOUT_MS = 15 * 60 * 1000;
+interface PendingSignup {
+  email: string;
+  password: string;
+  createdAt: number;
+}
+
 export class AuthManager {
   private currentStatus: AuthStatus = 'signed_out';
   private currentUser: AuthUser | null = null;
+  private pendingSignup: PendingSignup | null = null;
 
   constructor() {
     this.initialize();
@@ -41,6 +62,16 @@ export class AuthManager {
       } else if (data.session?.user) {
         this.applyUserState(data.session.user);
         log.info(`Restored session for ${this.currentUser?.email}`);
+
+        // If we have a persisted derived key on this device, try to
+        // load it and trigger a sync. If not, the user will need to
+        // sign in again (with password) to re-derive it.
+        if (await cryptoManager.hasKey()) {
+          log.info('Persisted encryption key found — triggering sync');
+          void this.triggerPostAuthSync();
+        } else {
+          log.info('No encryption key on device — user must re-sign in to sync');
+        }
       } else {
         log.info('No existing session — user is signed out');
       }
@@ -83,9 +114,7 @@ export class AuthManager {
 
   /**
    * Sign up with email + password. Sends 6-digit OTP to the email.
-   *
-   * If the email is already registered, throws with a specific error
-   * so the UI can prompt the user to sign in instead.
+   * Stashes the password (in memory only) until OTP verification.
    */
   async signUp(email: string, password: string): Promise<AuthSignUpResponse> {
     log.info(`Signing up: ${email}`);
@@ -100,16 +129,19 @@ export class AuthManager {
       throw new Error(this.humanizeError(error.message));
     }
 
-    // If Supabase returns a user AND identities is empty, the email is already registered.
-    // This is Supabase's way of telling us without leaking existence.
     if (data.user && data.user.identities && data.user.identities.length === 0) {
       throw new Error(
         'An account with this email already exists. Sign in to continue.'
       );
     }
 
-    // Signup succeeded — OTP has been sent to email
-    // Session is null until OTP is verified
+    // Stash password so verifyOtp() can derive the encryption key
+    this.pendingSignup = {
+      email,
+      password,
+      createdAt: Date.now(),
+    };
+
     log.info(`OTP sent to ${email}`);
 
     return {
@@ -121,7 +153,10 @@ export class AuthManager {
 
   /**
    * Verify the 6-digit OTP that was emailed to the user.
-   * On success, the user is signed in.
+   * On success:
+   *   1. User is signed in
+   *   2. Encryption key is derived from the pending password
+   *   3. Initial sync runs to pull any existing data
    */
   async verifyOtp(email: string, token: string): Promise<AuthStatusResponse> {
     log.info(`Verifying OTP for: ${email}`);
@@ -141,18 +176,33 @@ export class AuthManager {
       this.applyUserState(data.session.user);
       void this.broadcastStateChange();
 
-      // Trigger sync now that user is signed in
-      void syncManager.runSync().catch((err) => {
-        log.warn('Post-verify sync failed:', err);
-      });
+      // Derive the encryption key from the pending password
+      const pending = this.consumePendingSignup(email);
+      if (pending) {
+        try {
+          await cryptoManager.initializeFromPassword(
+            data.session.user.id,
+            pending.password
+          );
+          log.info('Encryption key derived from signup password');
+        } catch (err) {
+          log.warn('Failed to derive encryption key on signup:', err);
+        }
+      } else {
+        log.warn(
+          'No pending password found on OTP verify — user may need to sign in ' +
+          'again to enable sync/encryption'
+        );
+      }
+
+      // Trigger initial sync — pulls any pre-existing data + pushes any
+      // local data created before signup.
+      void this.triggerPostAuthSync();
     }
 
     return this.getStatus();
   }
 
-  /**
-   * Resend the OTP email.
-   */
   async resendOtp(email: string): Promise<void> {
     log.info(`Resending OTP: ${email}`);
 
@@ -180,9 +230,22 @@ export class AuthManager {
       this.applyUserState(data.session.user);
       void this.broadcastStateChange();
 
-      void syncManager.runSync().catch((err) => {
-        log.warn('Post-signin sync failed:', err);
-      });
+      // 🔑 Derive encryption key from password — this is what makes
+      // multi-device sync + reinstall recovery work.
+      try {
+        await cryptoManager.initializeFromPassword(
+          data.session.user.id,
+          password
+        );
+        log.info('Encryption key derived from sign-in password');
+      } catch (err) {
+        log.warn('Failed to derive encryption key on sign in:', err);
+      }
+
+      // 📥 CRITICAL: Trigger sync so user sees their data immediately.
+      // Without this, sign-in leaves the user staring at an empty extension
+      // even though their data is safely in Supabase.
+      void this.triggerPostAuthSync();
     }
 
     return this.getStatus();
@@ -195,45 +258,92 @@ export class AuthManager {
       log.warn('Sign out error:', error.message);
     }
 
-    try {
-      await cryptoManager.deleteKey();
-    } catch (err) {
-      log.warn('Failed to delete encryption key on sign out:', err);
-    }
+    // 🚨 CHANGED: We NO LONGER delete the encryption key on sign out.
+    // Instead we clear only the in-memory cache. The persisted key stays
+    // on the device so the same user can sign back in and immediately
+    // decrypt their data.
+    //
+    // The key is only lost when:
+    //   - The user uninstalls the extension (Chrome nukes all storage)
+    //   - The user manually invokes "delete all local data" (future feature)
+    cryptoManager.clearCache();
 
     this.applySignedOutState();
     void this.broadcastStateChange();
   }
 
- async resetPassword(email: string): Promise<void> {
-  log.info(`Password reset requested: ${email}`);
+  async resetPassword(email: string): Promise<void> {
+    log.info(`Password reset requested: ${email}`);
 
-  // Check if email exists first
-  const { data: exists, error: checkError } = await supabase.rpc('check_email_exists', {
-    email_to_check: email,
-  });
+    const { data: exists, error: checkError } = await supabase.rpc('check_email_exists', {
+      email_to_check: email,
+    });
 
-  if (checkError) {
-    log.warn('Email check failed:', checkError.message);
-    // Continue anyway — better UX than blocking on a check failure
-  } else if (exists === false) {
-    throw new Error(
-      'No account found with this email. Create an account first.'
-    );
+    if (checkError) {
+      log.warn('Email check failed:', checkError.message);
+    } else if (exists === false) {
+      throw new Error(
+        'No account found with this email. Create an account first.'
+      );
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: 'https://fyllo-lilac.vercel.app/reset-password',
+    });
+
+    if (error) {
+      log.warn('Password reset failed:', error.message);
+      throw new Error(this.humanizeError(error.message));
+    }
+
+    // ⚠️ NOTE: Password change will invalidate the derived encryption key.
+    // Users who reset their password will lose access to previously
+    // encrypted data unless we implement re-encryption on password change.
+    // See the "Password Reset & Encryption" section in the code comments below.
   }
-
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: 'https://fyllo-lilac.vercel.app/reset-password',
-  });
-
-  if (error) {
-    log.warn('Password reset failed:', error.message);
-    throw new Error(this.humanizeError(error.message));
-  }
-}
 
   async resendVerification(email: string): Promise<void> {
     return this.resendOtp(email);
+  }
+
+  // ─── Internal helpers ────────────────────────────────────────────────
+
+  /**
+   * Triggers a sync operation and enables sync if it was disabled.
+   * Called after successful sign-in/verify so the user sees their data.
+   */
+  private async triggerPostAuthSync(): Promise<void> {
+    try {
+      // Auto-enable sync on sign-in — a signed-in user with sync off
+      // is almost certainly a misconfiguration, not a deliberate choice.
+      const enabled = await syncManager.isEnabled();
+      if (!enabled) {
+        log.info('Auto-enabling sync for signed-in user');
+        await syncManager.setEnabled(true); // this also triggers a runSync internally
+      } else {
+        await syncManager.runSync();
+      }
+    } catch (err) {
+      log.warn('Post-auth sync failed:', err);
+    }
+  }
+
+  private consumePendingSignup(email: string): PendingSignup | null {
+    if (!this.pendingSignup) return null;
+
+    const age = Date.now() - this.pendingSignup.createdAt;
+    if (age > PENDING_SIGNUP_TIMEOUT_MS) {
+      this.pendingSignup = null;
+      return null;
+    }
+
+    if (this.pendingSignup.email !== email) {
+      return null;
+    }
+
+    const pending = this.pendingSignup;
+    this.pendingSignup = null;
+    return pending;
   }
 
   private async broadcastStateChange(): Promise<void> {

@@ -24,99 +24,77 @@ export interface MutationWatcherOptions {
   onFieldsChanged: () => void;
 }
 
+/**
+ * MutationWatcher
+ * Watches the DOM for dynamic changes (new elements or visibility toggles).
+ */
+
 export class MutationWatcher {
   private observer: MutationObserver | null = null;
+  private onChangeCallback: () => void;
   private debounceTimer: number | null = null;
-  private started = false;
 
-  constructor(private options: MutationWatcherOptions) {}
+  constructor(onChangeCallback: () => void) {
+    this.onChangeCallback = onChangeCallback;
+  }
 
-  /**
-   * Start watching the document for DOM mutations.
-   */
   start(): void {
-    if (this.started) return;
-    this.started = true;
+    if (this.observer) return;
 
     this.observer = new MutationObserver((mutations) => {
-      if (!this.hasRelevantMutation(mutations)) return;
-      this.scheduleCallback();
+      let shouldRescan = false;
+
+      for (const mutation of mutations) {
+        // 1. New nodes added or removed
+        if (mutation.type === 'childList' && (mutation.addedNodes.length > 0 || mutation.removedNodes.length > 0)) {
+          shouldRescan = true;
+          break;
+        }
+
+        // 2. Class, style, or hidden attributes changed (multi-step step transitions)
+        if (mutation.type === 'attributes') {
+          const attr = mutation.attributeName;
+          if (attr === 'class' || attr === 'style' || attr === 'hidden' || attr === 'aria-hidden') {
+            shouldRescan = true;
+            break;
+          }
+        }
+      }
+
+      if (shouldRescan) {
+        this.debouncedTrigger();
+      }
     });
 
+    // Observe child additions/removals AND attribute changes on the entire document
     this.observer.observe(document.body, {
-      childList: true,   // additions/removals of child elements
-      subtree: true,     // watch entire subtree, not just direct children
-      attributes: false, // we do not care about attribute changes for detection
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'disabled'],
     });
   }
 
-  /**
-   * Stop watching. Call this if the extension is being disabled
-   * or unloaded.
-   */
-  stop(): void {
-    this.observer?.disconnect();
-    this.observer = null;
-
-    if (this.debounceTimer !== null) {
-      window.clearTimeout(this.debounceTimer);
-      this.debounceTimer = null;
-    }
-
-    this.started = false;
-  }
-
-  /**
-   * Check if any mutation involves a form field being added or removed.
-   * Filters out irrelevant DOM churn (text content updates, wrapper divs).
-   */
-  private hasRelevantMutation(mutations: MutationRecord[]): boolean {
-    for (const mutation of mutations) {
-      if (mutation.type !== 'childList') continue;
-
-      // Check added nodes
-      for (const node of Array.from(mutation.addedNodes)) {
-        if (this.isOrContainsFormField(node)) return true;
-      }
-
-      // Check removed nodes (may affect our tracked fields)
-      for (const node of Array.from(mutation.removedNodes)) {
-        if (this.isOrContainsFormField(node)) return true;
-      }
-    }
-
-    return false;
-  }
-
-  private isOrContainsFormField(node: Node): boolean {
-    if (node.nodeType !== Node.ELEMENT_NODE) return false;
-
-    const element = node as Element;
-
-    // Is the node itself a form field?
-    if (this.isFieldTag(element.tagName)) return true;
-
-    // Does it contain form fields?
-    try {
-      const nested = element.querySelector('input, select, textarea');
-      return nested !== null;
-    } catch {
-      return false;
-    }
-  }
-
-  private isFieldTag(tagName: string): boolean {
-    return tagName === 'INPUT' || tagName === 'SELECT' || tagName === 'TEXTAREA';
-  }
-
-  private scheduleCallback(): void {
+  private debouncedTrigger(): void {
     if (this.debounceTimer !== null) {
       window.clearTimeout(this.debounceTimer);
     }
 
+    // Debounce 250ms so rapid DOM changes settle before re-scanning
     this.debounceTimer = window.setTimeout(() => {
       this.debounceTimer = null;
-      this.options.onFieldsChanged();
-    }, DEBOUNCE_MS);
+      this.onChangeCallback();
+    }, 250);
+  }
+
+  stop(): void {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
+    if (this.debounceTimer !== null) {
+      window.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
   }
 }

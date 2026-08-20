@@ -2,14 +2,15 @@
  * Types related to user profiles and stored information.
  *
  * A profile is a named collection of personal information.
- * Examples: "Personal", "University Applications", "Work"
+ * Examples: "Personal", "Job Applications", "University Apps"
  *
  * Profile data is kept strictly separate from learned data
  * (field aliases, corrections). Profile data = WHO YOU ARE.
  * Learned data = HOW WEBSITES LABEL THINGS.
  */
 
-import type { CanonicalFieldType, Timestamp, UUID } from './common.js';
+import type { UUID, Timestamp, Domain } from './common.js';
+import type { CanonicalFieldType } from './fields.js';
 
 // ────────────────────────────────────────────────────────────────
 // USER PROFILE
@@ -197,6 +198,3 @@ export interface UserPreferences {
   /** Whether the developer debug overlay is shown */
   debugMode: boolean;
 }
-
-// Re-export Domain for convenience
-import type { Domain } from './common.js';

@@ -188,6 +188,51 @@ export class LearningEngine {
     this.debounceTimers.set(descriptorId, timer);
   }
 
+  /**
+ * Flush all pending debounce timers immediately.
+ * Called by the BatchTriggerDetector right before showing the prompt,
+ * so all recently-blurred fields are processed before the user sees
+ * the batch save dialog.
+ */
+flushPendingDebounces(): void {
+  // Collect all pending field IDs + their current DOM values
+  const pending = new Map<string, string>();
+
+  for (const descriptorId of this.debounceTimers.keys()) {
+    // Find the descriptor to read its current value from the DOM
+    const descriptor = this.state.descriptors.find((d) => d.id === descriptorId);
+    if (!descriptor) continue;
+
+    let currentValue = '';
+    try {
+      const element = document.querySelector(descriptor.selector);
+      if (element instanceof HTMLInputElement) currentValue = element.value;
+      else if (element instanceof HTMLTextAreaElement) currentValue = element.value;
+      else if (element instanceof HTMLSelectElement) {
+        const option = element.options[element.selectedIndex];
+        currentValue = option?.text ?? element.value;
+      }
+    } catch {
+      continue;
+    }
+
+    if (currentValue.trim()) {
+      pending.set(descriptorId, currentValue);
+    }
+  }
+
+  // Clear all timers
+  for (const timer of this.debounceTimers.values()) {
+    window.clearTimeout(timer);
+  }
+  this.debounceTimers.clear();
+
+  // Process all pending evaluations immediately
+  for (const [descriptorId, value] of pending) {
+    void this.evaluateBlur(descriptorId, value);
+  }
+}
+
   private async evaluateBlur(descriptorId: string, typedValue: string): Promise<void> {
     // Look up the descriptor and classification
     const descriptorIndex = this.state.descriptors.findIndex((d) => d.id === descriptorId);

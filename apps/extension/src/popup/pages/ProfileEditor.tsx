@@ -1,8 +1,12 @@
 /**
- * ProfileEditor
+ * ProfileEditor v2
  *
  * A compact editor for adding, editing, and deleting profile fields.
- * Organized by canonical field category.
+ *
+ * v2 improvements:
+ *   - Job-seeker categories (Online Presence, Work Auth, Compensation, Availability, etc.)
+ *   - Full Name / First Name / Last Name auto-derivation
+ *   - Star icon for preferred values
  */
 
 import React, { useEffect, useState } from 'react';
@@ -13,6 +17,7 @@ import {
   Check,
   X,
   Pencil,
+  Star,
 } from 'lucide-react';
 import type {
   CanonicalFieldType,
@@ -31,6 +36,54 @@ interface ProfileEditorProps {
 interface FieldsByCategory {
   [category: string]: ProfileField[];
 }
+
+// ─── Category Configuration ──────────────────────────────────────────────────
+
+const CATEGORY_ORDER = [
+  'identity',
+  'contact',
+  'address',
+  'education',
+  'online_presence',
+  'work_authorization',
+  'compensation',
+  'availability',
+  'job_experience',
+  'cover_letter',
+  'files',
+  'references',
+  'eeo_demographics',
+  'legal_questions',
+  'referral',
+  'employment',
+  'personal',
+  'family',
+  'document',
+  'custom',
+];
+
+const CATEGORY_LABELS: Record<string, string> = {
+  identity: 'Identity',
+  contact: 'Contact',
+  address: 'Address',
+  education: 'Education',
+  employment: 'Employment',
+  online_presence: 'Online Presence',
+  job_experience: 'Job Experience',
+  compensation: 'Compensation',
+  availability: 'Availability & Location',
+  work_authorization: 'Work Authorization',
+  files: 'Resumes & Files',
+  cover_letter: 'Cover Letter & QA',
+  references: 'References',
+  eeo_demographics: 'EEO & Demographics',
+  legal_questions: 'Legal & Compliance',
+  referral: 'Referral & Source',
+  personal: 'Personal',
+  family: 'Family & Emergency',
+  document: 'Documents',
+  custom: 'Custom',
+};
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
@@ -59,10 +112,78 @@ export function ProfileEditor({ onClose }: ProfileEditorProps): React.ReactEleme
     }
   }
 
+  /**
+   * Auto-derive Full Name from First+Last, or vice versa.
+   */
+  async function autoDeriveNames(
+    profileId: UUID,
+    savedField: CanonicalFieldType,
+    savedValue: string,
+    existingFields: ProfileField[]
+  ): Promise<void> {
+    const firstName = existingFields.find((f) => f.canonicalField === 'FIRST_NAME');
+    const lastName = existingFields.find((f) => f.canonicalField === 'LAST_NAME');
+    const fullName = existingFields.find((f) => f.canonicalField === 'FULL_NAME');
+
+    if (savedField === 'FULL_NAME') {
+      const parts = savedValue.trim().split(/\s+/);
+      if (parts.length >= 2) {
+        const derivedFirst = parts[0]!;
+        const derivedLast = parts[parts.length - 1]!;
+
+        if (!firstName) {
+          await chrome.runtime.sendMessage({
+            type: 'CREATE_PROFILE_FIELD',
+            payload: {
+              profileId,
+              canonicalField: 'FIRST_NAME',
+              value: derivedFirst,
+              label: null,
+            },
+          });
+        }
+
+        if (!lastName) {
+          await chrome.runtime.sendMessage({
+            type: 'CREATE_PROFILE_FIELD',
+            payload: {
+              profileId,
+              canonicalField: 'LAST_NAME',
+              value: derivedLast,
+              label: null,
+            },
+          });
+        }
+      }
+      return;
+    }
+
+    if (savedField === 'FIRST_NAME' || savedField === 'LAST_NAME') {
+      if (fullName) return;
+
+      const newFirst = savedField === 'FIRST_NAME' ? savedValue : firstName?.value;
+      const newLast = savedField === 'LAST_NAME' ? savedValue : lastName?.value;
+
+      if (newFirst && newLast) {
+        const combined = `${newFirst.trim()} ${newLast.trim()}`.trim();
+        await chrome.runtime.sendMessage({
+          type: 'CREATE_PROFILE_FIELD',
+          payload: {
+            profileId,
+            canonicalField: 'FULL_NAME',
+            value: combined,
+            label: null,
+          },
+        });
+      }
+    }
+  }
+
   async function handleCreateField(
     canonicalField: CanonicalFieldType,
     value: string,
-    label: string | null
+    label: string | null,
+    isPreferred: boolean
   ): Promise<void> {
     if (!profile) return;
     setErrorMessage(null);
@@ -74,11 +195,18 @@ export function ProfileEditor({ onClose }: ProfileEditorProps): React.ReactEleme
         canonicalField,
         value,
         label,
+        isPreferred,
       },
     });
 
     const typed = response as { success: boolean; error?: string };
     if (typed.success) {
+      try {
+        await autoDeriveNames(profile.id, canonicalField, value, profile.fields);
+      } catch {
+        // Ignore derive errors
+      }
+
       setAddingType(null);
       setShowAddPicker(false);
       await loadProfile();
@@ -90,13 +218,14 @@ export function ProfileEditor({ onClose }: ProfileEditorProps): React.ReactEleme
   async function handleUpdateField(
     fieldId: UUID,
     value: string,
-    label: string | null
+    label: string | null,
+    isPreferred: boolean
   ): Promise<void> {
     setErrorMessage(null);
 
     const response = await chrome.runtime.sendMessage({
       type: 'UPDATE_PROFILE_FIELD',
-      payload: { fieldId, value, label },
+      payload: { fieldId, value, label, isPreferred },
     });
 
     const typed = response as { success: boolean; error?: string };
@@ -167,7 +296,7 @@ export function ProfileEditor({ onClose }: ProfileEditorProps): React.ReactEleme
       )}
 
       <div style={styles.scrollArea}>
-        {profile.fields.length === 0 && !showAddPicker && (
+        {profile.fields.length === 0 && !showAddPicker && !addingType && (
           <div style={styles.emptyProfile}>
             <div style={styles.emptyTitle}>Your profile is empty</div>
             <div style={styles.emptySubtitle}>
@@ -176,11 +305,11 @@ export function ProfileEditor({ onClose }: ProfileEditorProps): React.ReactEleme
           </div>
         )}
 
-        {Object.entries(fieldsByCategory).map(([category, fields]) => (
+        {CATEGORY_ORDER.filter((cat) => fieldsByCategory[cat]?.length).map((category) => (
           <FieldCategorySection
             key={category}
             category={category}
-            fields={fields}
+            fields={fieldsByCategory[category]!}
             editingFieldId={editingFieldId}
             onStartEdit={setEditingFieldId}
             onCancelEdit={() => setEditingFieldId(null)}
@@ -194,7 +323,10 @@ export function ProfileEditor({ onClose }: ProfileEditorProps): React.ReactEleme
             canonicalField={addingType}
             initialValue=""
             initialLabel=""
-            onSave={(value, label) => handleCreateField(addingType, value, label)}
+            initialPreferred={false}
+            onSave={(value, label, isPreferred) =>
+              handleCreateField(addingType, value, label, isPreferred)
+            }
             onCancel={() => setAddingType(null)}
           />
         )}
@@ -242,12 +374,14 @@ function FieldCategorySection(props: {
   editingFieldId: UUID | null;
   onStartEdit: (id: UUID) => void;
   onCancelEdit: () => void;
-  onSave: (id: UUID, value: string, label: string | null) => Promise<void>;
+  onSave: (id: UUID, value: string, label: string | null, isPreferred: boolean) => Promise<void>;
   onDelete: (id: UUID) => Promise<void>;
 }): React.ReactElement {
   return (
     <div style={styles.categorySection}>
-      <div style={styles.categoryLabel}>{formatCategoryName(props.category)}</div>
+      <div style={styles.categoryLabel}>
+        {CATEGORY_LABELS[props.category] ?? formatCategoryName(props.category)}
+      </div>
       <div style={styles.fieldGroup}>
         {props.fields.map((field) => (
           <FieldRow
@@ -256,7 +390,9 @@ function FieldCategorySection(props: {
             isEditing={props.editingFieldId === field.id}
             onStartEdit={() => props.onStartEdit(field.id)}
             onCancelEdit={props.onCancelEdit}
-            onSave={(value, label) => props.onSave(field.id, value, label)}
+            onSave={(value, label, isPreferred) =>
+              props.onSave(field.id, value, label, isPreferred)
+            }
             onDelete={() => props.onDelete(field.id)}
           />
         ))}
@@ -270,7 +406,7 @@ function FieldRow(props: {
   isEditing: boolean;
   onStartEdit: () => void;
   onCancelEdit: () => void;
-  onSave: (value: string, label: string | null) => Promise<void>;
+  onSave: (value: string, label: string | null, isPreferred: boolean) => Promise<void>;
   onDelete: () => Promise<void>;
 }): React.ReactElement {
   const [isHovered, setIsHovered] = useState(false);
@@ -281,6 +417,7 @@ function FieldRow(props: {
         canonicalField={props.field.canonicalField}
         initialValue={props.field.value}
         initialLabel={props.field.label ?? ''}
+        initialPreferred={props.field.isPreferred ?? false}
         onSave={props.onSave}
         onCancel={props.onCancelEdit}
       />
@@ -289,15 +426,27 @@ function FieldRow(props: {
 
   return (
     <div
-      style={styles.fieldRow}
+      style={{
+        ...styles.fieldRow,
+        backgroundColor: isHovered ? 'var(--neutral-50)' : 'transparent',
+      }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
       <div style={styles.fieldRowContent}>
         <div style={styles.fieldRowLabel}>
-          {CANONICAL_FIELD_LABELS[props.field.canonicalField]}
+          {CANONICAL_FIELD_LABELS[props.field.canonicalField] ?? props.field.canonicalField}
           {props.field.label && (
             <span style={styles.fieldRowLabelHint}>· {props.field.label}</span>
+          )}
+          {props.field.isPreferred && (
+            <Star
+              size={10}
+              strokeWidth={2}
+              fill="var(--brand-500)"
+              color="var(--brand-500)"
+              style={{ marginLeft: 4, verticalAlign: 'middle' }}
+            />
           )}
         </div>
         <div style={styles.fieldRowValue}>{props.field.value}</div>
@@ -308,6 +457,7 @@ function FieldRow(props: {
             style={styles.iconButton}
             onClick={props.onStartEdit}
             aria-label="Edit"
+            title="Edit"
           >
             <Pencil size={11} strokeWidth={2} />
           </button>
@@ -315,6 +465,7 @@ function FieldRow(props: {
             style={{ ...styles.iconButton, ...styles.iconButtonDanger }}
             onClick={props.onDelete}
             aria-label="Delete"
+            title="Delete"
           >
             <Trash2 size={11} strokeWidth={2} />
           </button>
@@ -328,18 +479,20 @@ function FieldEditor(props: {
   canonicalField: CanonicalFieldType;
   initialValue: string;
   initialLabel: string;
-  onSave: (value: string, label: string | null) => Promise<void>;
+  initialPreferred: boolean;
+  onSave: (value: string, label: string | null, isPreferred: boolean) => Promise<void>;
   onCancel: () => void;
 }): React.ReactElement {
   const [value, setValue] = useState(props.initialValue);
   const [label, setLabel] = useState(props.initialLabel);
+  const [isPreferred, setIsPreferred] = useState(props.initialPreferred);
   const [saving, setSaving] = useState(false);
 
   async function handleSave(): Promise<void> {
     if (!value.trim()) return;
     setSaving(true);
     try {
-      await props.onSave(value.trim(), label.trim() || null);
+      await props.onSave(value.trim(), label.trim() || null, isPreferred);
     } finally {
       setSaving(false);
     }
@@ -348,7 +501,7 @@ function FieldEditor(props: {
   return (
     <div style={styles.editorRow}>
       <div style={styles.editorRowType}>
-        {CANONICAL_FIELD_LABELS[props.canonicalField]}
+        {CANONICAL_FIELD_LABELS[props.canonicalField] ?? props.canonicalField}
       </div>
       <input
         type="text"
@@ -362,9 +515,18 @@ function FieldEditor(props: {
         type="text"
         value={label}
         onChange={(e) => setLabel(e.target.value)}
-        placeholder="Label (optional, e.g., Work, Home)"
+        placeholder="Label (optional, e.g., Work, Personal)"
         style={styles.editorInput}
       />
+      <label style={styles.preferredCheckbox}>
+        <input
+          type="checkbox"
+          checked={isPreferred}
+          onChange={(e) => setIsPreferred(e.target.checked)}
+          style={styles.checkbox}
+        />
+        <span>Set as preferred value</span>
+      </label>
       <div style={styles.editorActions}>
         <button
           style={styles.editorCancelButton}
@@ -386,35 +548,39 @@ function FieldEditor(props: {
   );
 }
 
+// ─── Category-Based Add Field Picker ─────────────────────────────────────────
+
 function AddFieldPicker(props: {
   onSelect: (type: CanonicalFieldType) => void;
   onCancel: () => void;
 }): React.ReactElement {
-  // Present the most commonly-used canonical fields
-  const commonFields: CanonicalFieldType[] = [
-    'FIRST_NAME',
-    'LAST_NAME',
-    'FULL_NAME',
-    'EMAIL',
-    'PHONE',
-    'STREET_ADDRESS',
-    'CITY',
-    'STATE',
-    'POSTAL_CODE',
-    'COUNTRY',
-    'DATE_OF_BIRTH',
-    'UNIVERSITY',
-    'DEGREE',
-    'MAJOR',
-    'GRADUATION_YEAR',
-    'COMPANY',
-    'JOB_TITLE',
-  ];
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+
+  const fieldsByCategory: Record<string, CanonicalFieldType[]> = {};
+  for (const [field, category] of Object.entries(CANONICAL_FIELD_CATEGORIES)) {
+    if (!fieldsByCategory[category]) fieldsByCategory[category] = [];
+    fieldsByCategory[category]!.push(field as CanonicalFieldType);
+  }
 
   return (
     <div style={styles.pickerContainer}>
       <div style={styles.pickerHeader}>
-        <span>Choose field type</span>
+        <div style={styles.pickerHeaderLeft}>
+          {selectedCategory && (
+            <button
+              style={styles.pickerBackButton}
+              onClick={() => setSelectedCategory(null)}
+              aria-label="Back"
+            >
+              <ArrowLeft size={11} strokeWidth={2.5} />
+            </button>
+          )}
+          <span>
+            {selectedCategory
+              ? `${CATEGORY_LABELS[selectedCategory] ?? selectedCategory} fields`
+              : 'Choose category'}
+          </span>
+        </div>
         <button
           style={styles.pickerCancel}
           onClick={props.onCancel}
@@ -423,17 +589,34 @@ function AddFieldPicker(props: {
           <X size={12} strokeWidth={2.5} />
         </button>
       </div>
-      <div style={styles.pickerGrid}>
-        {commonFields.map((type) => (
-          <button
-            key={type}
-            style={styles.pickerItem}
-            onClick={() => props.onSelect(type)}
-          >
-            {CANONICAL_FIELD_LABELS[type]}
-          </button>
-        ))}
-      </div>
+
+      {!selectedCategory ? (
+        <div style={styles.pickerGrid}>
+          {CATEGORY_ORDER.filter((cat) => (fieldsByCategory[cat]?.length ?? 0) > 0).map(
+            (cat) => (
+              <button
+                key={cat}
+                style={styles.categoryPickerItem}
+                onClick={() => setSelectedCategory(cat)}
+              >
+                {CATEGORY_LABELS[cat] ?? cat}
+              </button>
+            )
+          )}
+        </div>
+      ) : (
+        <div style={styles.pickerGrid}>
+          {(fieldsByCategory[selectedCategory] ?? []).map((type) => (
+            <button
+              key={type}
+              style={styles.pickerItem}
+              onClick={() => props.onSelect(type)}
+            >
+              {CANONICAL_FIELD_LABELS[type] ?? type}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -601,6 +784,8 @@ const styles = {
     textTransform: 'uppercase' as const,
     letterSpacing: '0.06em',
     marginBottom: 2,
+    display: 'flex',
+    alignItems: 'center',
   },
   fieldRowLabelHint: {
     fontWeight: 400,
@@ -666,6 +851,23 @@ const styles = {
     outline: 'none',
     letterSpacing: '-0.005em',
   },
+  preferredCheckbox: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    fontSize: 11,
+    color: 'var(--text-secondary)',
+    fontWeight: 500,
+    cursor: 'pointer',
+    padding: '2px 0',
+  },
+  checkbox: {
+    width: 14,
+    height: 14,
+    accentColor: 'var(--brand-500)',
+    cursor: 'pointer',
+    margin: 0,
+  },
   editorActions: {
     display: 'flex',
     justifyContent: 'flex-end',
@@ -714,6 +916,25 @@ const styles = {
     letterSpacing: '0.06em',
     borderBottom: '1px solid var(--border-subtle)',
   },
+  pickerHeaderLeft: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  pickerBackButton: {
+    width: 20,
+    height: 20,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'none',
+    border: 'none',
+    borderRadius: 'var(--radius-sm)',
+    color: 'var(--text-tertiary)',
+    cursor: 'pointer',
+  },
   pickerCancel: {
     width: 20,
     height: 20,
@@ -731,6 +952,20 @@ const styles = {
     gridTemplateColumns: '1fr 1fr',
     gap: 4,
     padding: 8,
+    maxHeight: 260,
+    overflowY: 'auto' as const,
+  },
+  categoryPickerItem: {
+    padding: '10px 12px',
+    fontSize: 12,
+    color: 'var(--brand-700)',
+    fontWeight: 600,
+    backgroundColor: 'var(--brand-50)',
+    border: '1px solid var(--brand-100)',
+    borderRadius: 'var(--radius-sm)',
+    textAlign: 'left' as const,
+    cursor: 'pointer',
+    letterSpacing: '-0.005em',
   },
   pickerItem: {
     padding: '8px 10px',

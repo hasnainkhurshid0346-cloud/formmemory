@@ -94,6 +94,7 @@ export const KNOWN_PATTERNS: readonly KnownPattern[] = [
   { pattern: 'mobile', matchType: 'exact', canonicalField: 'PHONE', confidence: 0.94 },
   { pattern: 'mobileno', matchType: 'exact', canonicalField: 'PHONE', confidence: 0.94 },
   { pattern: 'mobilenumber', matchType: 'exact', canonicalField: 'PHONE', confidence: 0.94 },
+  { pattern: 'mobilephone', matchType: 'exact', canonicalField: 'PHONE', confidence: 0.96 },
   { pattern: 'telephone', matchType: 'exact', canonicalField: 'PHONE', confidence: 0.94 },
   { pattern: 'tel', matchType: 'exact', canonicalField: 'PHONE', confidence: 0.88 },
   { pattern: 'cellphone', matchType: 'exact', canonicalField: 'PHONE', confidence: 0.94 },
@@ -104,7 +105,6 @@ export const KNOWN_PATTERNS: readonly KnownPattern[] = [
   { pattern: 'website', matchType: 'exact', canonicalField: 'WEBSITE', confidence: 0.96 },
   { pattern: 'url', matchType: 'exact', canonicalField: 'WEBSITE', confidence: 0.90 },
   { pattern: 'homepage', matchType: 'exact', canonicalField: 'WEBSITE', confidence: 0.92 },
-  { pattern: 'personalwebsite', matchType: 'exact', canonicalField: 'WEBSITE', confidence: 0.96 },
 
   // ═══════════════════════════════════════════════════════════════════════════
   // ADDRESS
@@ -118,6 +118,7 @@ export const KNOWN_PATTERNS: readonly KnownPattern[] = [
   { pattern: 'address1', matchType: 'exact', canonicalField: 'STREET_ADDRESS', confidence: 0.96 },
   { pattern: 'billingaddress', matchType: 'exact', canonicalField: 'STREET_ADDRESS', confidence: 0.90 },
   { pattern: 'shippingaddress', matchType: 'exact', canonicalField: 'STREET_ADDRESS', confidence: 0.90 },
+  { pattern: 'mailingaddress', matchType: 'exact', canonicalField: 'STREET_ADDRESS', confidence: 0.90 },
 
   { pattern: 'addressline2', matchType: 'exact', canonicalField: 'ADDRESS_LINE_2', confidence: 0.98 },
   { pattern: 'addr2', matchType: 'exact', canonicalField: 'ADDRESS_LINE_2', confidence: 0.96 },
@@ -132,8 +133,8 @@ export const KNOWN_PATTERNS: readonly KnownPattern[] = [
   { pattern: 'locality', matchType: 'exact', canonicalField: 'CITY', confidence: 0.90 },
 
   { pattern: 'state', matchType: 'exact', canonicalField: 'STATE', confidence: 0.94 },
+  { pattern: 'stateprovince', matchType: 'exact', canonicalField: 'STATE', confidence: 0.94 },
   { pattern: 'region', matchType: 'exact', canonicalField: 'STATE', confidence: 0.80 },
-
   { pattern: 'province', matchType: 'exact', canonicalField: 'PROVINCE', confidence: 0.96 },
 
   { pattern: 'postalcode', matchType: 'exact', canonicalField: 'POSTAL_CODE', confidence: 0.98 },
@@ -160,7 +161,6 @@ export const KNOWN_PATTERNS: readonly KnownPattern[] = [
   { pattern: 'schoolname', matchType: 'exact', canonicalField: 'UNIVERSITY', confidence: 0.90 },
   { pattern: 'universityname', matchType: 'exact', canonicalField: 'UNIVERSITY', confidence: 0.98 },
   { pattern: 'collegename', matchType: 'exact', canonicalField: 'UNIVERSITY', confidence: 0.96 },
-  { pattern: 'alma', matchType: 'exact', canonicalField: 'UNIVERSITY', confidence: 0.70 },
   { pattern: 'almamater', matchType: 'exact', canonicalField: 'UNIVERSITY', confidence: 0.94 },
 
   { pattern: 'degree', matchType: 'exact', canonicalField: 'DEGREE', confidence: 0.96 },
@@ -198,21 +198,19 @@ export const KNOWN_PATTERNS: readonly KnownPattern[] = [
   { pattern: 'enrollmentnumber', matchType: 'exact', canonicalField: 'STUDENT_ID', confidence: 0.94 },
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // EMPLOYMENT
+  // GENERIC EMPLOYMENT (fallback — job-specific patterns below take priority)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  { pattern: 'company', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.96 },
-  { pattern: 'companyname', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.98 },
-  { pattern: 'employer', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.94 },
-  { pattern: 'organization', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.94 },
-  { pattern: 'organisation', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.94 },
-  { pattern: 'org', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.75 },
-  { pattern: 'workplace', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.90 },
-  { pattern: 'employername', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.98 },
-  { pattern: 'businessname', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.90 },
+  { pattern: 'company', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.92 },
+  { pattern: 'companyname', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.94 },
+  { pattern: 'employer', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.90 },
+  { pattern: 'organization', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.90 },
+  { pattern: 'organisation', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.90 },
+  { pattern: 'org', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.72 },
+  { pattern: 'workplace', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.86 },
+  { pattern: 'businessname', matchType: 'exact', canonicalField: 'COMPANY', confidence: 0.88 },
 
-  { pattern: 'jobtitle', matchType: 'exact', canonicalField: 'JOB_TITLE', confidence: 0.98 },
-  { pattern: 'title', matchType: 'suffix', canonicalField: 'JOB_TITLE', confidence: 0.72 },
+  { pattern: 'jobtitle', matchType: 'exact', canonicalField: 'JOB_TITLE', confidence: 0.94 },
   { pattern: 'position', matchType: 'exact', canonicalField: 'JOB_TITLE', confidence: 0.86 },
   { pattern: 'role', matchType: 'exact', canonicalField: 'JOB_TITLE', confidence: 0.72 },
   { pattern: 'occupation', matchType: 'exact', canonicalField: 'JOB_TITLE', confidence: 0.90 },
@@ -275,8 +273,340 @@ export const KNOWN_PATTERNS: readonly KnownPattern[] = [
 
   { pattern: 'emergencyrelationship', matchType: 'exact', canonicalField: 'EMERGENCY_CONTACT_RELATIONSHIP', confidence: 0.98 },
   { pattern: 'relationshiptocontact', matchType: 'exact', canonicalField: 'EMERGENCY_CONTACT_RELATIONSHIP', confidence: 0.96 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Online Presence
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'linkedin', matchType: 'exact', canonicalField: 'LINKEDIN_URL', confidence: 0.98 },
+  { pattern: 'linkedinurl', matchType: 'exact', canonicalField: 'LINKEDIN_URL', confidence: 0.99 },
+  { pattern: 'linkedinprofile', matchType: 'exact', canonicalField: 'LINKEDIN_URL', confidence: 0.98 },
+  { pattern: 'linkedinlink', matchType: 'exact', canonicalField: 'LINKEDIN_URL', confidence: 0.96 },
+
+  { pattern: 'github', matchType: 'exact', canonicalField: 'GITHUB_URL', confidence: 0.98 },
+  { pattern: 'githuburl', matchType: 'exact', canonicalField: 'GITHUB_URL', confidence: 0.99 },
+  { pattern: 'githubprofile', matchType: 'exact', canonicalField: 'GITHUB_URL', confidence: 0.98 },
+  { pattern: 'githublink', matchType: 'exact', canonicalField: 'GITHUB_URL', confidence: 0.96 },
+
+  { pattern: 'portfolio', matchType: 'exact', canonicalField: 'PORTFOLIO_URL', confidence: 0.96 },
+  { pattern: 'portfoliourl', matchType: 'exact', canonicalField: 'PORTFOLIO_URL', confidence: 0.99 },
+  { pattern: 'portfoliolink', matchType: 'exact', canonicalField: 'PORTFOLIO_URL', confidence: 0.97 },
+  { pattern: 'portfoliowebsite', matchType: 'exact', canonicalField: 'PORTFOLIO_URL', confidence: 0.97 },
+
+  { pattern: 'personalwebsite', matchType: 'exact', canonicalField: 'PERSONAL_WEBSITE', confidence: 0.96 },
+  { pattern: 'personalsite', matchType: 'exact', canonicalField: 'PERSONAL_WEBSITE', confidence: 0.94 },
+  { pattern: 'blog', matchType: 'exact', canonicalField: 'PERSONAL_WEBSITE', confidence: 0.75 },
+
+  { pattern: 'twitter', matchType: 'exact', canonicalField: 'TWITTER_URL', confidence: 0.94 },
+  { pattern: 'twitterhandle', matchType: 'exact', canonicalField: 'TWITTER_URL', confidence: 0.96 },
+  { pattern: 'twitterurl', matchType: 'exact', canonicalField: 'TWITTER_URL', confidence: 0.96 },
+  { pattern: 'xhandle', matchType: 'exact', canonicalField: 'TWITTER_URL', confidence: 0.90 },
+
+  { pattern: 'behance', matchType: 'exact', canonicalField: 'BEHANCE_URL', confidence: 0.98 },
+  { pattern: 'dribbble', matchType: 'exact', canonicalField: 'DRIBBBLE_URL', confidence: 0.98 },
+  { pattern: 'stackoverflow', matchType: 'exact', canonicalField: 'STACKOVERFLOW_URL', confidence: 0.98 },
+  { pattern: 'medium', matchType: 'exact', canonicalField: 'MEDIUM_URL', confidence: 0.85 },
+  { pattern: 'mediumurl', matchType: 'exact', canonicalField: 'MEDIUM_URL', confidence: 0.96 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Current Employment
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'currentcompany', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.98 },
+  { pattern: 'currentemployer', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.98 },
+  { pattern: 'presentcompany', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.96 },
+  { pattern: 'mostrecentcompany', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.96 },
+  { pattern: 'mostrecentemployer', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.96 },
+  { pattern: 'lastcompany', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.90 },
+  { pattern: 'lastemployer', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.92 },
+
+  { pattern: 'currentjobtitle', matchType: 'exact', canonicalField: 'CURRENT_JOB_TITLE', confidence: 0.98 },
+  { pattern: 'currentposition', matchType: 'exact', canonicalField: 'CURRENT_JOB_TITLE', confidence: 0.96 },
+  { pattern: 'currentrole', matchType: 'exact', canonicalField: 'CURRENT_JOB_TITLE', confidence: 0.94 },
+  { pattern: 'presenttitle', matchType: 'exact', canonicalField: 'CURRENT_JOB_TITLE', confidence: 0.94 },
+  { pattern: 'lasttitle', matchType: 'exact', canonicalField: 'CURRENT_JOB_TITLE', confidence: 0.86 },
+  { pattern: 'mostrecenttitle', matchType: 'exact', canonicalField: 'CURRENT_JOB_TITLE', confidence: 0.96 },
+
+  { pattern: 'jobstartdate', matchType: 'exact', canonicalField: 'CURRENT_JOB_START_DATE', confidence: 0.94 },
+  { pattern: 'employmentstart', matchType: 'exact', canonicalField: 'CURRENT_JOB_START_DATE', confidence: 0.92 },
+  { pattern: 'jobenddate', matchType: 'exact', canonicalField: 'CURRENT_JOB_END_DATE', confidence: 0.94 },
+  { pattern: 'employmentend', matchType: 'exact', canonicalField: 'CURRENT_JOB_END_DATE', confidence: 0.92 },
+  { pattern: 'currentlyemployed', matchType: 'exact', canonicalField: 'CURRENTLY_EMPLOYED', confidence: 0.96 },
+  { pattern: 'currentlywork', matchType: 'exact', canonicalField: 'CURRENTLY_EMPLOYED', confidence: 0.88 },
+  { pattern: 'iscurrentjob', matchType: 'exact', canonicalField: 'CURRENTLY_EMPLOYED', confidence: 0.94 },
+
+  { pattern: 'reasonforleaving', matchType: 'exact', canonicalField: 'REASON_FOR_LEAVING', confidence: 0.98 },
+  { pattern: 'whyleaving', matchType: 'exact', canonicalField: 'REASON_FOR_LEAVING', confidence: 0.90 },
+  { pattern: 'reasonleaving', matchType: 'exact', canonicalField: 'REASON_FOR_LEAVING', confidence: 0.96 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Compensation
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'salary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.85 },
+  { pattern: 'expectedsalary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.98 },
+  { pattern: 'salaryexpectation', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.98 },
+  { pattern: 'salaryexpectations', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.98 },
+  { pattern: 'desiredsalary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.96 },
+  { pattern: 'salaryrequirement', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.94 },
+  { pattern: 'salaryrequirements', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.94 },
+  { pattern: 'targetsalary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.94 },
+  { pattern: 'compensation', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.82 },
+  { pattern: 'expectedcompensation', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION', confidence: 0.94 },
+
+  { pattern: 'salarymin', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION_MIN', confidence: 0.94 },
+  { pattern: 'minsalary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION_MIN', confidence: 0.94 },
+  { pattern: 'minimumsalary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION_MIN', confidence: 0.94 },
+  { pattern: 'salarymax', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION_MAX', confidence: 0.94 },
+  { pattern: 'maxsalary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION_MAX', confidence: 0.94 },
+  { pattern: 'maximumsalary', matchType: 'exact', canonicalField: 'SALARY_EXPECTATION_MAX', confidence: 0.94 },
+
+  { pattern: 'currentsalary', matchType: 'exact', canonicalField: 'CURRENT_SALARY', confidence: 0.98 },
+  { pattern: 'presentsalary', matchType: 'exact', canonicalField: 'CURRENT_SALARY', confidence: 0.94 },
+  { pattern: 'currentcompensation', matchType: 'exact', canonicalField: 'CURRENT_SALARY', confidence: 0.94 },
+
+  { pattern: 'hourlyrate', matchType: 'exact', canonicalField: 'DESIRED_HOURLY_RATE', confidence: 0.96 },
+  { pattern: 'desiredhourlyrate', matchType: 'exact', canonicalField: 'DESIRED_HOURLY_RATE', confidence: 0.98 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Availability
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'startdate', matchType: 'exact', canonicalField: 'AVAILABLE_START_DATE', confidence: 0.90 },
+  { pattern: 'availablestartdate', matchType: 'exact', canonicalField: 'AVAILABLE_START_DATE', confidence: 0.98 },
+  { pattern: 'earliestavailable', matchType: 'exact', canonicalField: 'AVAILABLE_START_DATE', confidence: 0.96 },
+  { pattern: 'earlieststartdate', matchType: 'exact', canonicalField: 'AVAILABLE_START_DATE', confidence: 0.96 },
+  { pattern: 'availability', matchType: 'exact', canonicalField: 'AVAILABLE_START_DATE', confidence: 0.80 },
+  { pattern: 'whenavailable', matchType: 'exact', canonicalField: 'AVAILABLE_START_DATE', confidence: 0.88 },
+  { pattern: 'availabletostart', matchType: 'exact', canonicalField: 'AVAILABLE_START_DATE', confidence: 0.94 },
+
+  { pattern: 'noticeperiod', matchType: 'exact', canonicalField: 'NOTICE_PERIOD', confidence: 0.98 },
+  { pattern: 'noticeneeded', matchType: 'exact', canonicalField: 'NOTICE_PERIOD', confidence: 0.90 },
+
+  { pattern: 'willingtorelocate', matchType: 'exact', canonicalField: 'WILLING_TO_RELOCATE', confidence: 0.98 },
+  { pattern: 'openrelocation', matchType: 'exact', canonicalField: 'WILLING_TO_RELOCATE', confidence: 0.94 },
+  { pattern: 'relocationok', matchType: 'exact', canonicalField: 'WILLING_TO_RELOCATE', confidence: 0.90 },
+  { pattern: 'relocate', matchType: 'exact', canonicalField: 'WILLING_TO_RELOCATE', confidence: 0.82 },
+
+  { pattern: 'preferredlocation', matchType: 'exact', canonicalField: 'PREFERRED_WORK_LOCATION', confidence: 0.96 },
+  { pattern: 'preferredworklocation', matchType: 'exact', canonicalField: 'PREFERRED_WORK_LOCATION', confidence: 0.98 },
+  { pattern: 'desiredlocation', matchType: 'exact', canonicalField: 'PREFERRED_WORK_LOCATION', confidence: 0.94 },
+
+  { pattern: 'remotepreference', matchType: 'exact', canonicalField: 'REMOTE_PREFERENCE', confidence: 0.96 },
+  { pattern: 'workarrangement', matchType: 'exact', canonicalField: 'REMOTE_PREFERENCE', confidence: 0.86 },
+  { pattern: 'workstyle', matchType: 'exact', canonicalField: 'REMOTE_PREFERENCE', confidence: 0.80 },
+  { pattern: 'remote', matchType: 'exact', canonicalField: 'REMOTE_PREFERENCE', confidence: 0.72 },
+
+  { pattern: 'willingtotravel', matchType: 'exact', canonicalField: 'WILLING_TO_TRAVEL_PERCENTAGE', confidence: 0.96 },
+  { pattern: 'travelpercentage', matchType: 'exact', canonicalField: 'WILLING_TO_TRAVEL_PERCENTAGE', confidence: 0.94 },
+  { pattern: 'travelrequirement', matchType: 'exact', canonicalField: 'WILLING_TO_TRAVEL_PERCENTAGE', confidence: 0.88 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Experience
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'yearsofexperience', matchType: 'exact', canonicalField: 'YEARS_EXPERIENCE', confidence: 0.98 },
+  { pattern: 'yearsexperience', matchType: 'exact', canonicalField: 'YEARS_EXPERIENCE', confidence: 0.96 },
+  { pattern: 'totalexperience', matchType: 'exact', canonicalField: 'YEARS_EXPERIENCE', confidence: 0.94 },
+  { pattern: 'experienceyears', matchType: 'exact', canonicalField: 'YEARS_EXPERIENCE', confidence: 0.94 },
+  { pattern: 'yoe', matchType: 'exact', canonicalField: 'YEARS_EXPERIENCE', confidence: 0.90 },
+  { pattern: 'workexperience', matchType: 'exact', canonicalField: 'YEARS_EXPERIENCE', confidence: 0.78 },
+  { pattern: 'experience', matchType: 'exact', canonicalField: 'YEARS_EXPERIENCE', confidence: 0.62 },
+
+  { pattern: 'yearsmanagement', matchType: 'exact', canonicalField: 'YEARS_MANAGEMENT_EXPERIENCE', confidence: 0.94 },
+  { pattern: 'managementexperience', matchType: 'exact', canonicalField: 'YEARS_MANAGEMENT_EXPERIENCE', confidence: 0.92 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Files
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'resume', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.98 },
+  { pattern: 'cv', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.94 },
+  { pattern: 'resumefile', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.98 },
+  { pattern: 'resumeupload', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.98 },
+  { pattern: 'uploadresume', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.98 },
+  { pattern: 'cvfile', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.96 },
+  { pattern: 'uploadcv', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.96 },
+  { pattern: 'attachresume', matchType: 'exact', canonicalField: 'RESUME_FILE', confidence: 0.96 },
+
+  { pattern: 'coverletterfile', matchType: 'exact', canonicalField: 'COVER_LETTER_FILE', confidence: 0.98 },
+  { pattern: 'coverletterupload', matchType: 'exact', canonicalField: 'COVER_LETTER_FILE', confidence: 0.96 },
+
+  { pattern: 'portfoliofile', matchType: 'exact', canonicalField: 'PORTFOLIO_FILE', confidence: 0.98 },
+  { pattern: 'transcript', matchType: 'exact', canonicalField: 'TRANSCRIPT_FILE', confidence: 0.94 },
+  { pattern: 'transcriptfile', matchType: 'exact', canonicalField: 'TRANSCRIPT_FILE', confidence: 0.96 },
+  { pattern: 'writingsample', matchType: 'exact', canonicalField: 'WRITING_SAMPLE_FILE', confidence: 0.94 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Cover Letter Text
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'coverletter', matchType: 'exact', canonicalField: 'COVER_LETTER_TEXT', confidence: 0.98 },
+  { pattern: 'coverlettertext', matchType: 'exact', canonicalField: 'COVER_LETTER_TEXT', confidence: 0.96 },
+  { pattern: 'whyinterestedinrole', matchType: 'exact', canonicalField: 'WHY_INTERESTED_IN_ROLE', confidence: 0.96 },
+  { pattern: 'whythisrole', matchType: 'exact', canonicalField: 'WHY_INTERESTED_IN_ROLE', confidence: 0.92 },
+  { pattern: 'whyapply', matchType: 'exact', canonicalField: 'WHY_INTERESTED_IN_ROLE', confidence: 0.85 },
+  { pattern: 'whyinterestedincompany', matchType: 'exact', canonicalField: 'WHY_INTERESTED_IN_COMPANY', confidence: 0.96 },
+  { pattern: 'whyworkhere', matchType: 'exact', canonicalField: 'WHY_INTERESTED_IN_COMPANY', confidence: 0.92 },
+  { pattern: 'whycompany', matchType: 'exact', canonicalField: 'WHY_INTERESTED_IN_COMPANY', confidence: 0.85 },
+  { pattern: 'motivation', matchType: 'exact', canonicalField: 'WHY_INTERESTED_IN_ROLE', confidence: 0.72 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — References
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'reference1name', matchType: 'exact', canonicalField: 'REFERENCE_1_NAME', confidence: 0.98 },
+  { pattern: 'referencename1', matchType: 'exact', canonicalField: 'REFERENCE_1_NAME', confidence: 0.98 },
+  { pattern: 'reference1', matchType: 'exact', canonicalField: 'REFERENCE_1_NAME', confidence: 0.85 },
+  { pattern: 'referencename', matchType: 'exact', canonicalField: 'REFERENCE_1_NAME', confidence: 0.94 },
+  { pattern: 'reference1email', matchType: 'exact', canonicalField: 'REFERENCE_1_EMAIL', confidence: 0.98 },
+  { pattern: 'reference1phone', matchType: 'exact', canonicalField: 'REFERENCE_1_PHONE', confidence: 0.98 },
+  { pattern: 'reference1company', matchType: 'exact', canonicalField: 'REFERENCE_1_COMPANY', confidence: 0.98 },
+  { pattern: 'reference1title', matchType: 'exact', canonicalField: 'REFERENCE_1_TITLE', confidence: 0.98 },
+  { pattern: 'reference1relationship', matchType: 'exact', canonicalField: 'REFERENCE_1_RELATIONSHIP', confidence: 0.98 },
+
+  { pattern: 'reference2name', matchType: 'exact', canonicalField: 'REFERENCE_2_NAME', confidence: 0.98 },
+  { pattern: 'reference2email', matchType: 'exact', canonicalField: 'REFERENCE_2_EMAIL', confidence: 0.98 },
+  { pattern: 'reference2phone', matchType: 'exact', canonicalField: 'REFERENCE_2_PHONE', confidence: 0.98 },
+
+  { pattern: 'reference3name', matchType: 'exact', canonicalField: 'REFERENCE_3_NAME', confidence: 0.98 },
+  { pattern: 'reference3email', matchType: 'exact', canonicalField: 'REFERENCE_3_EMAIL', confidence: 0.98 },
+  { pattern: 'reference3phone', matchType: 'exact', canonicalField: 'REFERENCE_3_PHONE', confidence: 0.98 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Work Authorization (HIGH STAKES)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'workauthorization', matchType: 'exact', canonicalField: 'WORK_AUTHORIZATION', confidence: 0.98 },
+  { pattern: 'workauth', matchType: 'exact', canonicalField: 'WORK_AUTHORIZATION', confidence: 0.94 },
+  { pattern: 'authorizedtowork', matchType: 'exact', canonicalField: 'WORK_AUTHORIZATION', confidence: 0.96 },
+  { pattern: 'authorizedforwork', matchType: 'exact', canonicalField: 'WORK_AUTHORIZATION', confidence: 0.94 },
+  { pattern: 'legalworkauth', matchType: 'exact', canonicalField: 'WORK_AUTHORIZATION', confidence: 0.94 },
+  { pattern: 'eligibletowork', matchType: 'exact', canonicalField: 'WORK_AUTHORIZATION', confidence: 0.92 },
+  { pattern: 'workeligibility', matchType: 'exact', canonicalField: 'WORK_AUTHORIZATION', confidence: 0.94 },
+
+  { pattern: 'visasponsorship', matchType: 'exact', canonicalField: 'VISA_SPONSORSHIP_REQUIRED', confidence: 0.98 },
+  { pattern: 'requiresvisa', matchType: 'exact', canonicalField: 'VISA_SPONSORSHIP_REQUIRED', confidence: 0.96 },
+  { pattern: 'requiresponsorship', matchType: 'exact', canonicalField: 'VISA_SPONSORSHIP_REQUIRED', confidence: 0.96 },
+  { pattern: 'needsponsorship', matchType: 'exact', canonicalField: 'VISA_SPONSORSHIP_REQUIRED', confidence: 0.94 },
+  { pattern: 'sponsorshiprequired', matchType: 'exact', canonicalField: 'VISA_SPONSORSHIP_REQUIRED', confidence: 0.98 },
+  { pattern: 'visasponsorshiprequired', matchType: 'exact', canonicalField: 'VISA_SPONSORSHIP_REQUIRED', confidence: 0.99 },
+  { pattern: 'sponsorshipneeded', matchType: 'exact', canonicalField: 'VISA_SPONSORSHIP_REQUIRED', confidence: 0.94 },
+
+  { pattern: 'visastatus', matchType: 'exact', canonicalField: 'VISA_STATUS', confidence: 0.98 },
+  { pattern: 'immigrationstatus', matchType: 'exact', canonicalField: 'VISA_STATUS', confidence: 0.94 },
+  { pattern: 'visatype', matchType: 'exact', canonicalField: 'VISA_STATUS', confidence: 0.94 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — EEO / Demographics
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'genderidentity', matchType: 'exact', canonicalField: 'GENDER_IDENTITY', confidence: 0.98 },
+  { pattern: 'raceethnicity', matchType: 'exact', canonicalField: 'RACE_ETHNICITY', confidence: 0.98 },
+  { pattern: 'ethnicorigin', matchType: 'exact', canonicalField: 'RACE_ETHNICITY', confidence: 0.94 },
+  { pattern: 'hispaniclatino', matchType: 'exact', canonicalField: 'HISPANIC_LATINO', confidence: 0.98 },
+  { pattern: 'hispanicorlatino', matchType: 'exact', canonicalField: 'HISPANIC_LATINO', confidence: 0.98 },
+
+  { pattern: 'veteran', matchType: 'exact', canonicalField: 'VETERAN_STATUS', confidence: 0.94 },
+  { pattern: 'veteranstatus', matchType: 'exact', canonicalField: 'VETERAN_STATUS', confidence: 0.98 },
+  { pattern: 'protectedveteran', matchType: 'exact', canonicalField: 'VETERAN_STATUS', confidence: 0.98 },
+  { pattern: 'militaryservice', matchType: 'exact', canonicalField: 'VETERAN_STATUS', confidence: 0.90 },
+
+  { pattern: 'disability', matchType: 'exact', canonicalField: 'DISABILITY_STATUS', confidence: 0.94 },
+  { pattern: 'disabilitystatus', matchType: 'exact', canonicalField: 'DISABILITY_STATUS', confidence: 0.98 },
+  { pattern: 'havedisability', matchType: 'exact', canonicalField: 'DISABILITY_STATUS', confidence: 0.94 },
+
+  { pattern: 'lgbtq', matchType: 'exact', canonicalField: 'LGBTQ_STATUS', confidence: 0.94 },
+  { pattern: 'lgbtqstatus', matchType: 'exact', canonicalField: 'LGBTQ_STATUS', confidence: 0.96 },
+
+  { pattern: 'pronouns', matchType: 'exact', canonicalField: 'PRONOUNS', confidence: 0.98 },
+  { pattern: 'yourpronouns', matchType: 'exact', canonicalField: 'PRONOUNS', confidence: 0.96 },
+  { pattern: 'preferredpronouns', matchType: 'exact', canonicalField: 'PRONOUNS', confidence: 0.98 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Legal Questions
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'age18', matchType: 'exact', canonicalField: 'AGE_18_OR_OLDER', confidence: 0.94 },
+  { pattern: 'atleast18', matchType: 'exact', canonicalField: 'AGE_18_OR_OLDER', confidence: 0.94 },
+  { pattern: 'ageover18', matchType: 'exact', canonicalField: 'AGE_18_OR_OLDER', confidence: 0.94 },
+
+  { pattern: 'criminalhistory', matchType: 'exact', canonicalField: 'CRIMINAL_HISTORY', confidence: 0.96 },
+  { pattern: 'criminalrecord', matchType: 'exact', canonicalField: 'CRIMINAL_HISTORY', confidence: 0.96 },
+  { pattern: 'convictedfelony', matchType: 'exact', canonicalField: 'CRIMINAL_HISTORY', confidence: 0.94 },
+  { pattern: 'felonyconviction', matchType: 'exact', canonicalField: 'CRIMINAL_HISTORY', confidence: 0.94 },
+
+  { pattern: 'previouslyemployed', matchType: 'exact', canonicalField: 'PREVIOUSLY_EMPLOYED_HERE', confidence: 0.94 },
+  { pattern: 'workedherebefore', matchType: 'exact', canonicalField: 'PREVIOUSLY_EMPLOYED_HERE', confidence: 0.96 },
+  { pattern: 'formeremployee', matchType: 'exact', canonicalField: 'PREVIOUSLY_EMPLOYED_HERE', confidence: 0.92 },
+
+  { pattern: 'relatedtoemployee', matchType: 'exact', canonicalField: 'RELATED_TO_EMPLOYEE', confidence: 0.94 },
+  { pattern: 'familyatcompany', matchType: 'exact', canonicalField: 'RELATED_TO_EMPLOYEE', confidence: 0.88 },
+  { pattern: 'noncompete', matchType: 'exact', canonicalField: 'NON_COMPETE_AGREEMENT', confidence: 0.96 },
+  { pattern: 'noncompeteagreement', matchType: 'exact', canonicalField: 'NON_COMPETE_AGREEMENT', confidence: 0.98 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Referral
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'howdidyouhear', matchType: 'exact', canonicalField: 'HOW_DID_YOU_HEAR', confidence: 0.94 },
+  { pattern: 'howdidyoulearn', matchType: 'exact', canonicalField: 'HOW_DID_YOU_HEAR', confidence: 0.94 },
+  { pattern: 'referralsource', matchType: 'exact', canonicalField: 'REFERRAL_SOURCE', confidence: 0.98 },
+  { pattern: 'source', matchType: 'exact', canonicalField: 'REFERRAL_SOURCE', confidence: 0.72 },
+  { pattern: 'referredby', matchType: 'exact', canonicalField: 'REFERRED_BY_EMPLOYEE_NAME', confidence: 0.94 },
+  { pattern: 'referrername', matchType: 'exact', canonicalField: 'REFERRED_BY_EMPLOYEE_NAME', confidence: 0.96 },
+  { pattern: 'referredbyname', matchType: 'exact', canonicalField: 'REFERRED_BY_EMPLOYEE_NAME', confidence: 0.98 },
+  { pattern: 'employeereferral', matchType: 'exact', canonicalField: 'REFERRED_BY_EMPLOYEE_NAME', confidence: 0.94 },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ★ JOB APPLICATION — Additional
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  { pattern: 'desiredrole', matchType: 'exact', canonicalField: 'DESIRED_ROLE', confidence: 0.94 },
+  { pattern: 'desiredposition', matchType: 'exact', canonicalField: 'DESIRED_ROLE', confidence: 0.94 },
+  { pattern: 'positionappliedfor', matchType: 'exact', canonicalField: 'DESIRED_ROLE', confidence: 0.90 },
+
+  { pattern: 'clearance', matchType: 'exact', canonicalField: 'GOVERNMENT_CLEARANCE_LEVEL', confidence: 0.88 },
+  { pattern: 'securityclearance', matchType: 'exact', canonicalField: 'GOVERNMENT_CLEARANCE_LEVEL', confidence: 0.96 },
+  { pattern: 'clearancelevel', matchType: 'exact', canonicalField: 'GOVERNMENT_CLEARANCE_LEVEL', confidence: 0.94 },
+
+  { pattern: 'driverslicense', matchType: 'exact', canonicalField: 'DRIVERS_LICENSE', confidence: 0.94 },
+  { pattern: 'driverlicense', matchType: 'exact', canonicalField: 'DRIVERS_LICENSE', confidence: 0.94 },
+  { pattern: 'dlnumber', matchType: 'exact', canonicalField: 'DRIVERS_LICENSE', confidence: 0.88 },
+  { pattern: 'driverslicensestate', matchType: 'exact', canonicalField: 'DRIVERS_LICENSE_STATE', confidence: 0.96 },
+
+
+    // Workday / Indexed Experience & Education Suffixes
+  { pattern: 'jobtitle', matchType: 'suffix', canonicalField: 'JOB_TITLE', confidence: 0.94 },
+  { pattern: 'company', matchType: 'suffix', canonicalField: 'COMPANY', confidence: 0.92 },
+  { pattern: 'employer', matchType: 'suffix', canonicalField: 'COMPANY', confidence: 0.90 },
+  { pattern: 'school', matchType: 'suffix', canonicalField: 'UNIVERSITY', confidence: 0.90 },
+  { pattern: 'university', matchType: 'suffix', canonicalField: 'UNIVERSITY', confidence: 0.94 },
+  { pattern: 'degree', matchType: 'suffix', canonicalField: 'DEGREE', confidence: 0.94 },
+  { pattern: 'fieldofstudy', matchType: 'suffix', canonicalField: 'MAJOR', confidence: 0.96 },
+  { pattern: 'gpa', matchType: 'suffix', canonicalField: 'CGPA', confidence: 0.96 },
+  { pattern: 'gradyear', matchType: 'suffix', canonicalField: 'GRADUATION_YEAR', confidence: 0.94 },
+  { pattern: 'graduationyear', matchType: 'suffix', canonicalField: 'GRADUATION_YEAR', confidence: 0.96 },
+
+
+
+    // ═══════════════════════════════════════════════════════════════════════════
+  // WORKDAY EXPERIENCE & DYNAMIC FIELDS
+  // ═══════════════════════════════════════════════════════════════════════════
+  { pattern: 'workexperiencejobtitle', matchType: 'exact', canonicalField: 'CURRENT_JOB_TITLE', confidence: 0.99 },
+  { pattern: 'workexperiencecompany', matchType: 'exact', canonicalField: 'CURRENT_COMPANY', confidence: 0.99 },
+  { pattern: 'workexperiencelocation', matchType: 'exact', canonicalField: 'CURRENT_JOB_LOCATION', confidence: 0.96 },
+  { pattern: 'workexperiencefromdate', matchType: 'exact', canonicalField: 'CURRENT_JOB_START_DATE', confidence: 0.96 },
+  { pattern: 'workexperiencetodate', matchType: 'exact', canonicalField: 'CURRENT_JOB_END_DATE', confidence: 0.96 },
+  { pattern: 'workexperiencedescription', matchType: 'exact', canonicalField: 'CURRENT_JOB_DESCRIPTION', confidence: 0.96 },
+  { pattern: 'workexperiencecurrentjob', matchType: 'exact', canonicalField: 'CURRENTLY_EMPLOYED', confidence: 0.96 },
 ];
 
+// ─── Pattern Lookup ──────────────────────────────────────────────────────────
+
+/**
+ * Result of a known-pattern lookup.
+ */
 // ─── Pattern Lookup ──────────────────────────────────────────────────────────
 
 /**
@@ -291,24 +621,26 @@ export interface KnownPatternMatch {
 
 /**
  * Normalize a raw name/id for pattern matching.
- * - Lowercase
- * - Remove all separators (spaces, underscores, hyphens)
- * - Remove all non-alphanumeric characters
- *
- * Example: "user-first_name-1" → "userfirstname1"
- * Example: "First Name" → "firstname"
+ * - Strip Workday & array prefixes/indices:
+ *     "workExperience_0_jobTitle" -> "workexperiencejobtitle"
+ *     "education_0_school"        -> "educationschool"
+ *     "legalName--firstName"      -> "legalnamefirstname"
+ * - Lowercase & remove non-alphanumeric characters
  */
 export function normalizeForPatternMatch(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!raw) return '';
+
+  const cleaned = raw
+    .replace(/--/g, '')              // Workday: legalName--firstName -> legalNamefirstName
+    .replace(/_[0-9]+_/g, '')        // Workday: workExperience_0_jobTitle -> workExperiencejobTitle
+    .replace(/\[[0-9]+\]/g, '');     // Array: workExperience[0]jobTitle -> workExperiencejobTitle
+
+  return cleaned.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 /**
  * Try to match a raw field name/id against the known patterns.
  * Returns the best match, or null if no pattern matches.
- *
- * "Best" means:
- * 1. Exact matches beat suffix matches
- * 2. Higher confidence beats lower confidence
  */
 export function lookupKnownPattern(rawName: string | null): KnownPatternMatch | null {
   if (!rawName) return null;
@@ -324,10 +656,8 @@ export function lookupKnownPattern(rawName: string | null): KnownPatternMatch | 
     if (entry.matchType === 'exact') {
       matches = normalized === entry.pattern;
     } else {
-      // suffix: end of normalized string equals the pattern,
-      // AND the pattern is preceded by nothing or a boundary in original.
-      // Simplified: just check endsWith on normalized.
-      matches = normalized.endsWith(entry.pattern) && normalized.length > entry.pattern.length;
+      // suffix matching: matches if normalized string ends with pattern
+      matches = normalized.endsWith(entry.pattern) && normalized.length >= entry.pattern.length;
     }
 
     if (matches) {

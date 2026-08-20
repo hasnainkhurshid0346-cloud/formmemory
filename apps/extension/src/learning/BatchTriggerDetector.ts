@@ -23,6 +23,7 @@ const IDLE_TIMEOUT_MS = 45_000;
 interface BatchTriggerDetectorOptions {
   onTrigger: (reason: 'submit' | 'unload' | 'idle') => void;
   isQueueEmpty: () => boolean;
+  onBeforeTrigger?: () => void;  // flush pending debounces
 }
 
 export class BatchTriggerDetector {
@@ -73,11 +74,13 @@ export class BatchTriggerDetector {
 
     this.cancelIdleTimer();
     this.idleTimer = window.setTimeout(() => {
-      if (!this.opts.isQueueEmpty() && !this.sessionDismissed) {
-        log.info('Idle timeout — showing batch prompt');
-        this.opts.onTrigger('idle');
-      }
-    }, IDLE_TIMEOUT_MS);
+  if (this.sessionDismissed) return;
+  this.opts.onBeforeTrigger?.();
+  if (!this.opts.isQueueEmpty()) {
+    log.info('Idle timeout — showing batch prompt');
+    this.opts.onTrigger('idle');
+  }
+}, IDLE_TIMEOUT_MS);
   }
 
   /**
@@ -99,11 +102,16 @@ export class BatchTriggerDetector {
   }
 
   private handleFormSubmit = (): void => {
-    if (this.sessionDismissed) return;
-    if (this.opts.isQueueEmpty()) return;
-    log.info('Form submit detected — showing batch prompt');
-    this.opts.onTrigger('submit');
-  };
+  if (this.sessionDismissed) return;
+
+  // Flush any pending debounces so all recently-typed values
+  // are in the queue before we check if it's empty
+  this.opts.onBeforeTrigger?.();
+
+  if (this.opts.isQueueEmpty()) return;
+  log.info('Form submit detected — showing batch prompt');
+  this.opts.onTrigger('submit');
+};
 
   private handleGlobalClick(e: MouseEvent): void {
     if (this.sessionDismissed) return;
@@ -123,10 +131,13 @@ export class BatchTriggerDetector {
         text
       );
 
-    if (isSubmit && !this.opts.isQueueEmpty()) {
-      log.info(`Submit-like button clicked ("${text.slice(0, 30)}") — showing batch prompt`);
-      this.opts.onTrigger('submit');
-    }
+    if (isSubmit) {
+  this.opts.onBeforeTrigger?.();
+  if (!this.opts.isQueueEmpty()) {
+    log.info(`Submit-like button clicked ("${text.slice(0, 30)}") — showing batch prompt`);
+    this.opts.onTrigger('submit');
+  }
+}
   }
 
   private handleUnload(): void {

@@ -16,7 +16,7 @@
  * from other contexts reflect immediately.
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from "react";
 import {
   ArrowLeft,
   Sparkles,
@@ -30,8 +30,8 @@ import {
   ChevronRight,
   AlertCircle,
   CheckCircle2,
-} from 'lucide-react';
-import type { UserPreferences } from '@formmemory/types';
+} from "lucide-react";
+import type { UserPreferences } from "@formmemory/types";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -42,7 +42,7 @@ interface SettingsPageProps {
 // ─── Default Settings ─────────────────────────────────────────────────────────
 
 const DEFAULT_SETTINGS: UserPreferences = {
-  autofillMode: 'suggest',
+  autofillMode: "suggest",
   learningEnabled: true,
   formRecoveryEnabled: true,
   recoveryExpirationHours: 24,
@@ -54,23 +54,29 @@ const DEFAULT_SETTINGS: UserPreferences = {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement {
+export function SettingsPage({
+  onClose,
+}: SettingsPageProps): React.ReactElement {
   const [settings, setSettings] = useState<UserPreferences>(DEFAULT_SETTINGS);
   const [isLoading, setIsLoading] = useState(true);
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveStatus, setSaveStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // ── Load settings on mount ──────────────────────────────────────────────────
 
   const loadSettings = useCallback(async () => {
     try {
-      const response = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+      const response = await chrome.runtime.sendMessage({
+        type: "GET_SETTINGS",
+      });
       const typed = response as { success: boolean; data?: UserPreferences };
       if (typed.success && typed.data) {
         setSettings(typed.data);
       }
     } catch (error) {
-      setErrorMessage('Could not load settings.');
+      setErrorMessage("Could not load settings.");
     } finally {
       setIsLoading(false);
     }
@@ -84,8 +90,11 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
 
   useEffect(() => {
     function handleMessage(message: unknown): void {
-      const msg = message as { type?: string; payload?: { settings?: UserPreferences } };
-      if (msg.type === 'SETTINGS_UPDATED' && msg.payload?.settings) {
+      const msg = message as {
+        type?: string;
+        payload?: { settings?: UserPreferences };
+      };
+      if (msg.type === "SETTINGS_UPDATED" && msg.payload?.settings) {
         setSettings(msg.payload.settings);
       }
     }
@@ -96,8 +105,8 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
   // ── Auto-clear "saved" status ───────────────────────────────────────────────
 
   useEffect(() => {
-    if (saveStatus === 'saved') {
-      const t = window.setTimeout(() => setSaveStatus('idle'), 2000);
+    if (saveStatus === "saved") {
+      const t = window.setTimeout(() => setSaveStatus("idle"), 2000);
       return () => window.clearTimeout(t);
     }
   }, [saveStatus]);
@@ -106,34 +115,38 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
 
   async function updateSetting<K extends keyof UserPreferences>(
     key: K,
-    value: UserPreferences[K]
+    value: UserPreferences[K],
   ): Promise<void> {
     // Optimistic update
     setSettings((prev) => ({ ...prev, [key]: value }));
-    setSaveStatus('saving');
+    setSaveStatus("saving");
     setErrorMessage(null);
 
     try {
       const response = await chrome.runtime.sendMessage({
-        type: 'UPDATE_SETTINGS',
+        type: "UPDATE_SETTINGS",
         payload: { [key]: value },
       });
 
-      const typed = response as { success: boolean; data?: UserPreferences; error?: string };
+      const typed = response as {
+        success: boolean;
+        data?: UserPreferences;
+        error?: string;
+      };
 
       if (typed.success && typed.data) {
         setSettings(typed.data);
-        setSaveStatus('saved');
+        setSaveStatus("saved");
       } else {
         // Revert optimistic update
         void loadSettings();
-        setSaveStatus('error');
-        setErrorMessage(typed.error ?? 'Failed to save setting.');
+        setSaveStatus("error");
+        setErrorMessage(typed.error ?? "Failed to save setting.");
       }
     } catch {
       void loadSettings();
-      setSaveStatus('error');
-      setErrorMessage('Connection error. Setting not saved.');
+      setSaveStatus("error");
+      setErrorMessage("Connection error. Setting not saved.");
     }
   }
 
@@ -181,7 +194,7 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
               </div>
               <AutofillModeSelector
                 value={settings.autofillMode}
-                onChange={(mode) => void updateSetting('autofillMode', mode)}
+                onChange={(mode) => void updateSetting("autofillMode", mode)}
               />
               <ModeDescription mode={settings.autofillMode} />
             </SettingsSection>
@@ -195,7 +208,7 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
                 label="Learn from forms"
                 description="Offer to save new values you type"
                 checked={settings.learningEnabled}
-                onChange={(v) => void updateSetting('learningEnabled', v)}
+                onChange={(v) => void updateSetting("learningEnabled", v)}
               />
             </SettingsSection>
 
@@ -208,13 +221,15 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
                 label="Remember form sessions"
                 description="Restore filled forms after crashes or reloads"
                 checked={settings.formRecoveryEnabled}
-                onChange={(v) => void updateSetting('formRecoveryEnabled', v)}
+                onChange={(v) => void updateSetting("formRecoveryEnabled", v)}
               />
 
               {settings.formRecoveryEnabled && (
                 <ExpirationSetting
                   value={settings.recoveryExpirationHours}
-                  onChange={(v) => void updateSetting('recoveryExpirationHours', v)}
+                  onChange={(v) =>
+                    void updateSetting("recoveryExpirationHours", v)
+                  }
                 />
               )}
             </SettingsSection>
@@ -228,18 +243,18 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
                 label="Safe mode"
                 description="Every fill requires manual approval"
                 checked={settings.safeMode}
-                onChange={(v) => void updateSetting('safeMode', v)}
+                onChange={(v) => void updateSetting("safeMode", v)}
                 accentColor="var(--success-500)"
               />
             </SettingsSection>
 
-           {/* ── Sync ── */}
-<SettingsSection
-  title="Sync"
-  icon={<Cloud size={14} strokeWidth={2} />}
->
-  <SyncSection />
-</SettingsSection>
+            {/* ── Sync ── */}
+            <SettingsSection
+              title="Sync"
+              icon={<Cloud size={14} strokeWidth={2} />}
+            >
+              <SyncSection />
+            </SettingsSection>
 
             {/* ── AI ── */}
             <SettingsSection
@@ -248,11 +263,9 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
             >
               <ToggleSetting
                 label="AI classification"
-                description="Use AI for unusual field labels"
+                description="Use AI to understand unusual field labels. Requires sign-in. Only field metadata is sent — never your values."
                 checked={settings.aiEnabled}
-                onChange={(v) => void updateSetting('aiEnabled', v)}
-                disabled
-                disabledReason="Coming soon"
+                onChange={(v) => void updateSetting("aiEnabled", v)}
               />
             </SettingsSection>
 
@@ -265,7 +278,7 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
                 label="Debug mode"
                 description="Show classification details on detected fields"
                 checked={settings.debugMode}
-                onChange={(v) => void updateSetting('debugMode', v)}
+                onChange={(v) => void updateSetting("debugMode", v)}
               />
             </SettingsSection>
 
@@ -273,8 +286,8 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
             <div style={styles.privacyFooter}>
               <Shield size={11} strokeWidth={2} color="var(--brand-500)" />
               <span>
-                Passwords, payment fields, and OTPs are never captured — regardless of
-                these settings.
+                Passwords, payment fields, and OTPs are never captured —
+                regardless of these settings.
               </span>
             </div>
           </>
@@ -286,7 +299,7 @@ export function SettingsPage({ onClose }: SettingsPageProps): React.ReactElement
 
 // ─── Autofill Mode Selector ───────────────────────────────────────────────────
 
-type AutofillMode = UserPreferences['autofillMode'];
+type AutofillMode = UserPreferences["autofillMode"];
 
 interface AutofillModeSelectorProps {
   value: AutofillMode;
@@ -294,9 +307,9 @@ interface AutofillModeSelectorProps {
 }
 
 const MODES: { value: AutofillMode; label: string }[] = [
-  { value: 'manual', label: 'Manual' },
-  { value: 'suggest', label: 'Suggest' },
-  { value: 'smart', label: 'Smart' },
+  { value: "manual", label: "Manual" },
+  { value: "suggest", label: "Suggest" },
+  { value: "smart", label: "Smart" },
 ];
 
 function AutofillModeSelector({
@@ -313,7 +326,9 @@ function AutofillModeSelector({
             onClick={() => onChange(mode.value)}
             style={{
               ...styles.modeButton,
-              ...(isActive ? styles.modeButtonActive : styles.modeButtonInactive),
+              ...(isActive
+                ? styles.modeButtonActive
+                : styles.modeButtonInactive),
             }}
           >
             {mode.label}
@@ -326,18 +341,15 @@ function AutofillModeSelector({
 
 function ModeDescription({ mode }: { mode: AutofillMode }): React.ReactElement {
   const descriptions: Record<AutofillMode, string> = {
-    manual: 'You click Fill Form to apply suggestions. Nothing fills automatically.',
+    manual:
+      "You click Fill Form to apply suggestions. Nothing fills automatically.",
     suggest:
-      'FormMemory shows inline suggestions next to fields. You click to apply each one.',
+      "FormMemory shows inline suggestions next to fields. You click to apply each one.",
     smart:
-      'High-confidence fields fill automatically. Lower-confidence fields show suggestions.',
+      "High-confidence fields fill automatically. Lower-confidence fields show suggestions.",
   };
 
-  return (
-    <div style={styles.modeDescription}>
-      {descriptions[mode]}
-    </div>
-  );
+  return <div style={styles.modeDescription}>{descriptions[mode]}</div>;
 }
 
 // ─── Expiration Setting ───────────────────────────────────────────────────────
@@ -348,12 +360,12 @@ interface ExpirationSettingProps {
 }
 
 const EXPIRATION_OPTIONS = [
-  { label: '1 hour', value: 1 },
-  { label: '6 hours', value: 6 },
-  { label: '12 hours', value: 12 },
-  { label: '24 hours', value: 24 },
-  { label: '48 hours', value: 48 },
-  { label: '1 week', value: 168 },
+  { label: "1 hour", value: 1 },
+  { label: "6 hours", value: 6 },
+  { label: "12 hours", value: 12 },
+  { label: "24 hours", value: 24 },
+  { label: "48 hours", value: 48 },
+  { label: "1 week", value: 168 },
 ];
 
 function ExpirationSetting({
@@ -364,7 +376,11 @@ function ExpirationSetting({
     <div style={styles.settingItem}>
       <div style={styles.settingInfo}>
         <div style={styles.settingLabel}>
-          <Clock size={12} strokeWidth={2} style={{ display: 'inline', marginRight: 5 }} />
+          <Clock
+            size={12}
+            strokeWidth={2}
+            style={{ display: "inline", marginRight: 5 }}
+          />
           Session expiry
         </div>
         <div style={styles.settingDescription}>
@@ -405,7 +421,7 @@ function ToggleSetting({
   onChange,
   disabled = false,
   disabledReason,
-  accentColor = 'var(--brand-500)',
+  accentColor = "var(--brand-500)",
 }: ToggleSettingProps): React.ReactElement {
   return (
     <div
@@ -448,7 +464,7 @@ function Toggle({
   checked,
   onChange,
   disabled = false,
-  accentColor = 'var(--brand-500)',
+  accentColor = "var(--brand-500)",
 }: ToggleProps): React.ReactElement {
   return (
     <button
@@ -458,14 +474,14 @@ function Toggle({
       disabled={disabled}
       style={{
         ...styles.toggle,
-        backgroundColor: checked ? accentColor : 'var(--neutral-200)',
-        cursor: disabled ? 'not-allowed' : 'pointer',
+        backgroundColor: checked ? accentColor : "var(--neutral-200)",
+        cursor: disabled ? "not-allowed" : "pointer",
       }}
     >
       <span
         style={{
           ...styles.toggleThumb,
-          transform: checked ? 'translateX(16px)' : 'translateX(2px)',
+          transform: checked ? "translateX(16px)" : "translateX(2px)",
         }}
       />
     </button>
@@ -501,14 +517,14 @@ function SettingsSection({
 function SaveIndicator({
   status,
 }: {
-  status: 'idle' | 'saving' | 'saved' | 'error';
+  status: "idle" | "saving" | "saved" | "error";
 }): React.ReactElement {
-  if (status === 'idle') return <div style={{ width: 60 }} />;
+  if (status === "idle") return <div style={{ width: 60 }} />;
 
   const config = {
-    saving: { label: 'Saving…', color: 'var(--text-tertiary)' },
-    saved: { label: 'Saved', color: 'var(--success-500)' },
-    error: { label: 'Error', color: 'var(--error-500)' },
+    saving: { label: "Saving…", color: "var(--text-tertiary)" },
+    saved: { label: "Saved", color: "var(--success-500)" },
+    error: { label: "Error", color: "var(--error-500)" },
   }[status];
 
   return (
@@ -518,15 +534,15 @@ function SaveIndicator({
         fontWeight: 500,
         color: config.color,
         minWidth: 60,
-        textAlign: 'right',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'flex-end',
+        textAlign: "right",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-end",
         gap: 4,
       }}
     >
-      {status === 'saved' && <CheckCircle2 size={11} strokeWidth={2.5} />}
-      {status === 'error' && <AlertCircle size={11} strokeWidth={2.5} />}
+      {status === "saved" && <CheckCircle2 size={11} strokeWidth={2.5} />}
+      {status === "error" && <AlertCircle size={11} strokeWidth={2.5} />}
       {config.label}
     </div>
   );
@@ -583,16 +599,29 @@ function SyncSection(): React.ReactElement {
 
   async function refresh(): Promise<void> {
     try {
-      const authResponse = await chrome.runtime.sendMessage({ type: 'AUTH_STATUS_REQUEST' });
-      const authTyped = authResponse as { success: boolean; data?: { status: string } };
-      const signedIn = authTyped.success && authTyped.data?.status === 'signed_in';
+      const authResponse = await chrome.runtime.sendMessage({
+        type: "AUTH_STATUS_REQUEST",
+      });
+      const authTyped = authResponse as {
+        success: boolean;
+        data?: { status: string };
+      };
+      const signedIn =
+        authTyped.success && authTyped.data?.status === "signed_in";
       setIsAuthenticated(signedIn);
 
       if (signedIn) {
-        const statusResponse = await chrome.runtime.sendMessage({ type: 'SYNC_STATUS' });
+        const statusResponse = await chrome.runtime.sendMessage({
+          type: "SYNC_STATUS",
+        });
         const statusTyped = statusResponse as {
           success: boolean;
-          data?: { isEnabled: boolean; isRunning: boolean; lastSyncedAt: number | null; pendingCount: number };
+          data?: {
+            isEnabled: boolean;
+            isRunning: boolean;
+            lastSyncedAt: number | null;
+            pendingCount: number;
+          };
         };
         if (statusTyped.success && statusTyped.data) {
           setSyncEnabled(statusTyped.data.isEnabled);
@@ -612,7 +641,7 @@ function SyncSection(): React.ReactElement {
     setSyncEnabled(value);
     try {
       await chrome.runtime.sendMessage({
-        type: 'SYNC_SET_ENABLED',
+        type: "SYNC_SET_ENABLED",
         payload: { enabled: value },
       });
       void refresh();
@@ -623,7 +652,7 @@ function SyncSection(): React.ReactElement {
 
   async function handleSyncNow(): Promise<void> {
     try {
-      await chrome.runtime.sendMessage({ type: 'SYNC_TRIGGER' });
+      await chrome.runtime.sendMessage({ type: "SYNC_TRIGGER" });
       void refresh();
     } catch {
       // ignore
@@ -636,7 +665,9 @@ function SyncSection(): React.ReactElement {
         label="Cloud sync"
         description="Sign in to sync across devices"
         checked={false}
-        onChange={() => { /* disabled */ }}
+        onChange={() => {
+          /* disabled */
+        }}
         disabled
         disabledReason="Sign in required"
       />
@@ -655,12 +686,18 @@ function SyncSection(): React.ReactElement {
       {syncEnabled && status && (
         <div style={styles.settingItem}>
           <div style={styles.settingInfo}>
-            <div style={{ fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.4 }}>
+            <div
+              style={{
+                fontSize: 11,
+                color: "var(--text-tertiary)",
+                lineHeight: 1.4,
+              }}
+            >
               {status.isRunning
-                ? 'Syncing…'
+                ? "Syncing…"
                 : status.lastSyncedAt
                   ? `Last synced ${formatRelative(status.lastSyncedAt)}`
-                  : 'Never synced'}
+                  : "Never synced"}
               {status.pendingCount > 0 && ` · ${status.pendingCount} pending`}
             </div>
           </div>
@@ -670,12 +707,12 @@ function SyncSection(): React.ReactElement {
             style={{
               fontSize: 11,
               fontWeight: 600,
-              color: 'var(--brand-700)',
-              backgroundColor: 'var(--brand-50)',
-              border: '1px solid var(--brand-100)',
-              borderRadius: 'var(--radius-sm)',
-              padding: '4px 10px',
-              cursor: status.isRunning ? 'not-allowed' : 'pointer',
+              color: "var(--brand-700)",
+              backgroundColor: "var(--brand-50)",
+              border: "1px solid var(--brand-100)",
+              borderRadius: "var(--radius-sm)",
+              padding: "4px 10px",
+              cursor: status.isRunning ? "not-allowed" : "pointer",
               opacity: status.isRunning ? 0.5 : 1,
             }}
           >
@@ -685,16 +722,18 @@ function SyncSection(): React.ReactElement {
       )}
 
       {syncEnabled && (
-        <div style={{
-          padding: '10px 14px',
-          fontSize: 11,
-          color: 'var(--brand-700)',
-          backgroundColor: 'var(--brand-50)',
-          borderTop: '1px solid var(--brand-100)',
-          lineHeight: 1.5,
-        }}>
-          <strong>MVP encryption:</strong> Each device uses a unique encryption key.
-          Data uploaded from here can only be decrypted on this device.
+        <div
+          style={{
+            padding: "10px 14px",
+            fontSize: 11,
+            color: "var(--brand-700)",
+            backgroundColor: "var(--brand-50)",
+            borderTop: "1px solid var(--brand-100)",
+            lineHeight: 1.5,
+          }}
+        >
+          <strong>MVP encryption:</strong> Each device uses a unique encryption
+          key. Data uploaded from here can only be decrypted on this device.
           Multi-device support coming soon.
         </div>
       )}
@@ -704,7 +743,7 @@ function SyncSection(): React.ReactElement {
 
 function formatRelative(timestamp: number): string {
   const seconds = Math.floor((Date.now() - timestamp) / 1000);
-  if (seconds < 60) return 'just now';
+  if (seconds < 60) return "just now";
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   return `${Math.floor(seconds / 3600)}h ago`;
 }
@@ -713,56 +752,56 @@ function formatRelative(timestamp: number): string {
 
 const styles = {
   container: {
-    width: '100%',
+    width: "100%",
     minHeight: 520,
-    display: 'flex',
-    flexDirection: 'column' as const,
-    backgroundColor: 'var(--bg-app)',
+    display: "flex",
+    flexDirection: "column" as const,
+    backgroundColor: "var(--bg-app)",
   },
 
   header: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '14px 16px 13px',
-    backgroundColor: 'var(--bg-surface)',
-    borderBottom: '1px solid var(--border-subtle)',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "14px 16px 13px",
+    backgroundColor: "var(--bg-surface)",
+    borderBottom: "1px solid var(--border-subtle)",
     gap: 8,
   },
 
   backButton: {
     width: 32,
     height: 32,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 'var(--radius-md)',
-    border: '1px solid var(--border-default)',
-    backgroundColor: 'var(--bg-surface)',
-    color: 'var(--text-secondary)',
-    cursor: 'pointer',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "var(--radius-md)",
+    border: "1px solid var(--border-default)",
+    backgroundColor: "var(--bg-surface)",
+    color: "var(--text-secondary)",
+    cursor: "pointer",
     flexShrink: 0,
-    transition: 'background-color var(--duration-fast) var(--ease-out)',
+    transition: "background-color var(--duration-fast) var(--ease-out)",
   },
 
   headerCenter: {
     flex: 1,
-    display: 'flex',
-    flexDirection: 'column' as const,
-    alignItems: 'center',
+    display: "flex",
+    flexDirection: "column" as const,
+    alignItems: "center",
   },
 
   headerTitle: {
     fontSize: 14,
     fontWeight: 600,
-    color: 'var(--text-primary)',
-    letterSpacing: '-0.02em',
+    color: "var(--text-primary)",
+    letterSpacing: "-0.02em",
     lineHeight: 1.2,
   },
 
   headerSubtitle: {
     fontSize: 11,
-    color: 'var(--text-tertiary)',
+    color: "var(--text-tertiary)",
     fontWeight: 400,
     lineHeight: 1.3,
     marginTop: 2,
@@ -770,57 +809,57 @@ const styles = {
 
   content: {
     flex: 1,
-    overflowY: 'auto' as const,
-    padding: '12px 12px 20px',
-    display: 'flex',
-    flexDirection: 'column' as const,
+    overflowY: "auto" as const,
+    padding: "12px 12px 20px",
+    display: "flex",
+    flexDirection: "column" as const,
     gap: 8,
   },
 
   section: {
-    backgroundColor: 'var(--bg-surface)',
-    border: '1px solid var(--border-default)',
-    borderRadius: 'var(--radius-lg)',
-    overflow: 'hidden' as const,
-    boxShadow: 'var(--shadow-xs)',
+    backgroundColor: "var(--bg-surface)",
+    border: "1px solid var(--border-default)",
+    borderRadius: "var(--radius-lg)",
+    overflow: "hidden" as const,
+    boxShadow: "var(--shadow-xs)",
   },
 
   sectionHeader: {
-    display: 'flex',
-    alignItems: 'center',
+    display: "flex",
+    alignItems: "center",
     gap: 8,
-    padding: '10px 14px 9px',
-    borderBottom: '1px solid var(--border-subtle)',
-    backgroundColor: 'var(--neutral-50)',
+    padding: "10px 14px 9px",
+    borderBottom: "1px solid var(--border-subtle)",
+    backgroundColor: "var(--neutral-50)",
   },
 
   sectionIcon: {
-    display: 'flex',
-    alignItems: 'center',
-    color: 'var(--brand-600)',
+    display: "flex",
+    alignItems: "center",
+    color: "var(--brand-600)",
   },
 
   sectionTitle: {
     fontSize: 11,
     fontWeight: 600,
-    color: 'var(--text-secondary)',
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.07em',
+    color: "var(--text-secondary)",
+    textTransform: "uppercase" as const,
+    letterSpacing: "0.07em",
   },
 
   sectionBody: {
-    display: 'flex',
-    flexDirection: 'column' as const,
-    padding: '0 0 2px',
+    display: "flex",
+    flexDirection: "column" as const,
+    padding: "0 0 2px",
   },
 
   settingItem: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 12,
-    padding: '11px 14px',
-    borderBottom: '1px solid var(--border-subtle)',
+    padding: "11px 14px",
+    borderBottom: "1px solid var(--border-subtle)",
   },
 
   settingInfo: {
@@ -831,161 +870,161 @@ const styles = {
   settingLabel: {
     fontSize: 13,
     fontWeight: 500,
-    color: 'var(--text-primary)',
-    letterSpacing: '-0.005em',
+    color: "var(--text-primary)",
+    letterSpacing: "-0.005em",
     lineHeight: 1.3,
-    display: 'flex',
-    alignItems: 'center',
+    display: "flex",
+    alignItems: "center",
   },
 
   settingDescription: {
     fontSize: 11,
-    color: 'var(--text-tertiary)',
+    color: "var(--text-tertiary)",
     marginTop: 2,
     lineHeight: 1.4,
     fontWeight: 400,
   },
 
   disabledBadge: {
-    display: 'inline-block',
+    display: "inline-block",
     fontSize: 10,
     fontWeight: 600,
-    color: 'var(--brand-700)',
-    backgroundColor: 'var(--brand-50)',
-    border: '1px solid var(--brand-100)',
-    borderRadius: 'var(--radius-full)',
-    padding: '1px 7px',
-    letterSpacing: '0.02em',
+    color: "var(--brand-700)",
+    backgroundColor: "var(--brand-50)",
+    border: "1px solid var(--brand-100)",
+    borderRadius: "var(--radius-full)",
+    padding: "1px 7px",
+    letterSpacing: "0.02em",
   },
 
   modeSelector: {
-    display: 'flex',
-    margin: '0 14px 2px',
-    backgroundColor: 'var(--neutral-100)',
-    borderRadius: 'var(--radius-md)',
+    display: "flex",
+    margin: "0 14px 2px",
+    backgroundColor: "var(--neutral-100)",
+    borderRadius: "var(--radius-md)",
     padding: 3,
     gap: 2,
   },
 
   modeButton: {
     flex: 1,
-    padding: '7px 6px',
+    padding: "7px 6px",
     fontSize: 12,
     fontWeight: 500,
-    borderRadius: 'var(--radius-sm)',
-    border: 'none',
-    cursor: 'pointer',
-    transition: 'all var(--duration-fast) var(--ease-out)',
-    letterSpacing: '-0.005em',
+    borderRadius: "var(--radius-sm)",
+    border: "none",
+    cursor: "pointer",
+    transition: "all var(--duration-fast) var(--ease-out)",
+    letterSpacing: "-0.005em",
   },
 
   modeButtonActive: {
-    backgroundColor: 'var(--bg-surface)',
-    color: 'var(--brand-700)',
+    backgroundColor: "var(--bg-surface)",
+    color: "var(--brand-700)",
     fontWeight: 600,
-    boxShadow: 'var(--shadow-xs)',
+    boxShadow: "var(--shadow-xs)",
   },
 
   modeButtonInactive: {
-    backgroundColor: 'transparent',
-    color: 'var(--text-tertiary)',
+    backgroundColor: "transparent",
+    color: "var(--text-tertiary)",
   },
 
   modeDescription: {
     fontSize: 11,
-    color: 'var(--text-tertiary)',
+    color: "var(--text-tertiary)",
     lineHeight: 1.5,
-    padding: '6px 14px 12px',
+    padding: "6px 14px 12px",
     fontWeight: 400,
   },
 
   select: {
     fontSize: 12,
     fontWeight: 500,
-    color: 'var(--text-primary)',
-    backgroundColor: 'var(--bg-surface)',
-    border: '1px solid var(--border-default)',
-    borderRadius: 'var(--radius-sm)',
-    padding: '5px 8px',
-    cursor: 'pointer',
-    outline: 'none',
+    color: "var(--text-primary)",
+    backgroundColor: "var(--bg-surface)",
+    border: "1px solid var(--border-default)",
+    borderRadius: "var(--radius-sm)",
+    padding: "5px 8px",
+    cursor: "pointer",
+    outline: "none",
     flexShrink: 0,
-    appearance: 'auto' as const,
+    appearance: "auto" as const,
   },
 
   toggle: {
-    position: 'relative' as const,
+    position: "relative" as const,
     width: 36,
     height: 20,
-    borderRadius: 'var(--radius-full)',
-    border: 'none',
-    transition: 'background-color var(--duration-fast) var(--ease-out)',
+    borderRadius: "var(--radius-full)",
+    border: "none",
+    transition: "background-color var(--duration-fast) var(--ease-out)",
     flexShrink: 0,
     padding: 0,
   },
 
   toggleThumb: {
-    position: 'absolute' as const,
+    position: "absolute" as const,
     top: 2,
     width: 16,
     height: 16,
-    borderRadius: '50%',
-    backgroundColor: '#ffffff',
-    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-    transition: 'transform var(--duration-fast) var(--ease-out)',
-    display: 'block',
+    borderRadius: "50%",
+    backgroundColor: "#ffffff",
+    boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+    transition: "transform var(--duration-fast) var(--ease-out)",
+    display: "block",
   },
 
   privacyFooter: {
-    display: 'flex',
-    alignItems: 'flex-start',
+    display: "flex",
+    alignItems: "flex-start",
     gap: 7,
-    padding: '10px 12px',
-    backgroundColor: 'var(--brand-50)',
-    border: '1px solid var(--brand-100)',
-    borderRadius: 'var(--radius-md)',
+    padding: "10px 12px",
+    backgroundColor: "var(--brand-50)",
+    border: "1px solid var(--brand-100)",
+    borderRadius: "var(--radius-md)",
     fontSize: 11,
-    color: 'var(--brand-700)',
+    color: "var(--brand-700)",
     fontWeight: 500,
-    letterSpacing: '-0.005em',
+    letterSpacing: "-0.005em",
     lineHeight: 1.5,
     marginTop: 4,
   },
 
   loadingState: {
-    display: 'flex',
-    flexDirection: 'column' as const,
+    display: "flex",
+    flexDirection: "column" as const,
     gap: 8,
-    padding: '4px 0',
+    padding: "4px 0",
   },
 
   loadingSkeleton: {
     height: 72,
-    backgroundColor: 'var(--neutral-100)',
-    borderRadius: 'var(--radius-lg)',
-    border: '1px solid var(--border-subtle)',
+    backgroundColor: "var(--neutral-100)",
+    borderRadius: "var(--radius-lg)",
+    border: "1px solid var(--border-subtle)",
   },
 
   errorBanner: {
-    display: 'flex',
-    alignItems: 'center',
+    display: "flex",
+    alignItems: "center",
     gap: 8,
-    padding: '10px 12px',
-    backgroundColor: '#FEF3F2',
-    border: '1px solid #FECDCA',
-    borderRadius: 'var(--radius-md)',
+    padding: "10px 12px",
+    backgroundColor: "#FEF3F2",
+    border: "1px solid #FECDCA",
+    borderRadius: "var(--radius-md)",
     fontSize: 12,
-    color: '#B42318',
+    color: "#B42318",
     fontWeight: 500,
   },
 
   errorDismiss: {
-    background: 'none',
-    border: 'none',
-    color: '#B42318',
-    cursor: 'pointer',
+    background: "none",
+    border: "none",
+    color: "#B42318",
+    cursor: "pointer",
     fontSize: 12,
-    padding: '0 2px',
+    padding: "0 2px",
     flexShrink: 0,
   },
 } as const;

@@ -2,13 +2,12 @@
  * FieldIntelligenceEngine
  *
  * The main orchestrator for field classification.
- * Runs the field through all 7 classification levels, collects signals,
+ * Runs the field through all 8 classification levels, collects signals,
  * and combines them into a final FieldClassification.
  *
- * Level 7 uses a snapshot of the user's learned data (corrections + aliases).
- * The content script fetches this via GET_LEARNED_DATA and installs it via
- * setLearnedData(). When the background broadcasts LEARNED_DATA_UPDATED,
- * the content script refetches and reprocesses.
+ * Level 8 is async (calls AI) so we now have both classify() (sync)
+ * and classifyWithAi() (async). Content script uses classifyWithAi
+ * for fields that come out low-confidence from sync classification.
  */
 
 import type { FieldClassification, FieldDescriptor } from '@formmemory/types';
@@ -24,50 +23,139 @@ import {
   emptyLearnedDataSnapshot,
   type LearnedDataSnapshot,
 } from './levels/Level7LearnedAliases';
+import { classifyByAi } from './levels/Level8AiClassifier';
 import { isSensitiveAutocomplete } from '../detection/taxonomy';
+
+// Confidence threshold below which we consider a field "unclear"
+// and worth calling AI to help resolve.
+const AI_TRIGGER_THRESHOLD = 0.5;
 
 export class FieldIntelligenceEngine {
   private learnedData: LearnedDataSnapshot = emptyLearnedDataSnapshot();
-  
-  /**
-   * Update the learned-data snapshot used by Level 7.
-   * Called by the content script after fetching from the background worker.
-   */
+  private aiEnabled = false;
 
-   setLearnedData(snapshot: LearnedDataSnapshot): void {
+  setLearnedData(snapshot: LearnedDataSnapshot): void {
     this.learnedData = snapshot;
   }
 
+  setAiEnabled(enabled: boolean): void {
+    this.aiEnabled = enabled;
+  }
+
+  isAiEnabled(): boolean {
+    return this.aiEnabled;
+  }
+
   /**
-   * Classify a single field.
+   * Classify a single field synchronously (Levels 1-7 only).
    */
   classify(descriptor: FieldDescriptor): FieldClassification {
     const sensitiveByAutocomplete = isSensitiveAutocomplete(descriptor.autocomplete);
     const isSensitive = descriptor.isSensitive || sensitiveByAutocomplete;
 
+    const signals = this.runLevels1Through7(descriptor);
+
+    return combineSignals({
+      fieldDescriptorId: descriptor.id,
+      isSensitive,
+      signals,
+    });
+  }
+
+  /**
+   * Classify multiple fields synchronously (Levels 1-7).
+   */
+  classifyBatch(descriptors: FieldDescriptor[]): FieldClassification[] {
+    return descriptors.map((d) => this.classify(d));
+  }
+
+  /**
+   * Classify a batch and, for any low-confidence non-sensitive fields,
+   * try Level 8 AI classification to improve the result.
+   *
+   * Returns the final classifications after AI enhancement.
+   */
+  async classifyBatchWithAi(
+    descriptors: FieldDescriptor[]
+  ): Promise<FieldClassification[]> {
+    // First pass: sync classification
+    const initial = this.classifyBatch(descriptors);
+
+    // If AI disabled, return initial
+    if (!this.aiEnabled) return initial;
+
+    // Identify fields that need AI help
+    const needsAi: number[] = [];
+    initial.forEach((classification, index) => {
+      const descriptor = descriptors[index]!;
+      const isUnclear =
+        classification.canonicalField === 'UNKNOWN' ||
+        classification.confidence < AI_TRIGGER_THRESHOLD;
+      const isEligible = !classification.isSensitive;
+
+      if (isUnclear && isEligible) {
+        needsAi.push(index);
+      }
+    });
+
+    if (needsAi.length === 0) return initial;
+
+    // Run AI classification in parallel (up to 10 concurrent)
+    const aiResults = await Promise.all(
+      needsAi.map(async (index) => {
+        const descriptor = descriptors[index]!;
+        try {
+          const aiSignal = await classifyByAi(descriptor, this.aiEnabled);
+          return { index, aiSignal };
+        } catch {
+          return { index, aiSignal: null };
+        }
+      })
+    );
+
+    // Merge AI results back into classifications
+    const enhanced = [...initial];
+    for (const { index, aiSignal } of aiResults) {
+      if (!aiSignal) continue;
+
+      const descriptor = descriptors[index]!;
+      const sensitiveByAutocomplete = isSensitiveAutocomplete(descriptor.autocomplete);
+      const isSensitive = descriptor.isSensitive || sensitiveByAutocomplete;
+
+      // Re-run combiner with Level 8 signal added
+      const signals = this.runLevels1Through7(descriptor);
+      signals.push(aiSignal);
+
+      enhanced[index] = combineSignals({
+        fieldDescriptorId: descriptor.id,
+        isSensitive,
+        signals,
+      });
+    }
+
+    return enhanced;
+  }
+
+  // ─── Internal ───────────────────────────────────────────────────────
+
+  private runLevels1Through7(descriptor: FieldDescriptor): LevelSignal[] {
     const signals: LevelSignal[] = [];
 
-    // ── Level 1: HTML type ──
     const level1 = classifyByHtmlSemantics(descriptor);
     if (level1) signals.push(level1);
 
-    // ── Level 2: Autocomplete ──
     const level2 = classifyByAutocomplete(descriptor);
     if (level2) signals.push(level2);
 
-    // ── Level 3: Known patterns (name / id) ──
     signals.push(...classifyByKnownPatterns(descriptor));
 
-    // ── Level 4: Fuzzy name matching (only if not already high confidence) ──
     if (!this.hasHighConfidence(signals)) {
       const level4 = classifyByFuzzyNameMatch(descriptor);
       if (level4) signals.push(level4);
     }
 
-    // ── Level 5: Label analysis ──
     signals.push(...classifyByLabelAnalysis(descriptor));
 
-    // ── Level 6: Context boost ──
     if (signals.length > 0) {
       const contextSignals = classifyByContext(descriptor);
       const existingFields = new Set(signals.map((s) => s.canonicalField));
@@ -78,24 +166,10 @@ export class FieldIntelligenceEngine {
       }
     }
 
-    // ── Level 7: Learned aliases and corrections ──
-        signals.push(...classifyByLearnedAliases(descriptor, this.learnedData));
+    signals.push(...classifyByLearnedAliases(descriptor, this.learnedData));
 
-    return combineSignals({
-      fieldDescriptorId: descriptor.id,
-      isSensitive,
-      signals,
-    });
+    return signals;
   }
-
-  /**
-   * Classify multiple fields at once.
-   */
-  classifyBatch(descriptors: FieldDescriptor[]): FieldClassification[] {
-    return descriptors.map((d) => this.classify(d));
-  }
-
-  // ─── Helpers ───────────────────────────────────────────────────────────
 
   private hasHighConfidence(signals: LevelSignal[]): boolean {
     return signals.some((s) => s.confidence >= 0.95);

@@ -6,7 +6,7 @@
  * in the extension.
  */
 
-import type { Timestamp, UUID } from './common.js';
+import type { UUID, Timestamp } from './common.js';
 
 // ────────────────────────────────────────────────────────────────
 // AUTH STATE

@@ -36,7 +36,7 @@ import { formSessionRepository } from "../recovery/FormSessionRepository";
 import { checkSupabaseConnectivity } from "../shared/supabaseClient";
 import { authManager } from "./AuthManager";
 import { syncManager } from "../sync/SyncManager";
-
+import { supabase } from "../shared/supabaseClient";
 const log = createLogger("Background");
 
 const DEFAULT_RECOVERY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -226,43 +226,179 @@ async function handleMessage(
         break;
       }
 
-      case 'AUTH_VERIFY_OTP': {
-  const payload = message.payload as { email: string; token: string } | undefined;
-  if (!payload?.email || !payload?.token) {
-    sendResponse({ success: false, error: 'Email and code are required' });
+      case "AUTH_VERIFY_OTP": {
+        const payload = message.payload as
+          { email: string; token: string } | undefined;
+        if (!payload?.email || !payload?.token) {
+          sendResponse({
+            success: false,
+            error: "Email and code are required",
+          });
+          break;
+        }
+
+        try {
+          const result = await authManager.verifyOtp(
+            payload.email,
+            payload.token,
+          );
+          sendResponse({ success: true, data: result });
+        } catch (error) {
+          sendResponse({
+            success: false,
+            error:
+              error instanceof Error ? error.message : "Verification failed",
+          });
+        }
+        break;
+      }
+
+      case "AI_CLASSIFY_FIELDS": {
+        const payload = message.payload as
+          | {
+              fields: Array<{
+                fieldId: string;
+                label: string | null;
+                name: string | null;
+                placeholder: string | null;
+                context: string | null;
+                fingerprint: string;
+              }>;
+            }
+          | undefined;
+
+        if (!payload || !payload.fields || payload.fields.length === 0) {
+          sendResponse({ success: true, data: { results: [] } });
+          break;
+        }
+
+        try {
+          // Run ALL classifications in PARALLEL
+          const promises = payload.fields.map(async (field) => {
+            try {
+              const { data, error } = await supabase.functions.invoke(
+                "classify-field",
+                {
+                  body: {
+                    mode: "classify",
+                    fingerprint: field.fingerprint,
+                    label: field.label,
+                    name: field.name,
+                    placeholder: field.placeholder,
+                    context: field.context,
+                  },
+                },
+              );
+
+              return {
+                fieldId: field.fieldId,
+                canonicalField:
+                  !error && data
+                    ? (data.canonicalField ?? "UNKNOWN")
+                    : "UNKNOWN",
+                confidence: !error && data ? (data.confidence ?? 0) : 0,
+                reasoning:
+                  !error && data
+                    ? (data.reasoning ?? "")
+                    : (error?.message ?? "Failed"),
+              };
+            } catch (err) {
+              return {
+                fieldId: field.fieldId,
+                canonicalField: "UNKNOWN",
+                confidence: 0,
+                reasoning: err instanceof Error ? err.message : "Failed",
+              };
+            }
+          });
+
+          const results = await Promise.all(promises);
+          sendResponse({ success: true, data: { results } });
+        } catch (error) {
+          sendResponse({
+            success: false,
+            error:
+              error instanceof Error
+                ? error.message
+                : "AI classification failed",
+          });
+        }
+        break;
+      }
+
+      case 'AI_MATCH_OPTIONS': {
+  const payload = message.payload as {
+    requests: Array<{
+      fieldLabel: string;
+      userValue: string;
+      options: string[];
+      fingerprint: string;
+    }>;
+  } | undefined;
+
+  if (!payload || !payload.requests || payload.requests.length === 0) {
+    sendResponse({ success: true, data: { results: [] } });
     break;
   }
 
   try {
-    const result = await authManager.verifyOtp(payload.email, payload.token);
-    sendResponse({ success: true, data: result });
+    // Run ALL option matches in PARALLEL
+    const promises = payload.requests.map(async (req) => {
+      try {
+        const { data, error } = await supabase.functions.invoke('classify-field', {
+          body: {
+            mode: 'match_option',
+            fingerprint: req.fingerprint,
+            fieldLabel: req.fieldLabel,
+            userValue: req.userValue,
+            options: req.options,
+          },
+        });
+
+        return {
+          fingerprint: req.fingerprint,
+          matchedOption: (!error && data) ? (data.matchedOption ?? null) : null,
+          confidence: (!error && data) ? (data.confidence ?? 0) : 0,
+          reasoning: (!error && data) ? (data.reasoning ?? '') : (error?.message ?? 'Failed'),
+        };
+      } catch (err) {
+        return {
+          fingerprint: req.fingerprint,
+          matchedOption: null,
+          confidence: 0,
+          reasoning: err instanceof Error ? err.message : 'Failed',
+        };
+      }
+    });
+
+    const results = await Promise.all(promises);
+    sendResponse({ success: true, data: { results } });
   } catch (error) {
     sendResponse({
       success: false,
-      error: error instanceof Error ? error.message : 'Verification failed',
+      error: error instanceof Error ? error.message : 'AI matching failed',
     });
   }
   break;
 }
+      case "AUTH_RESEND_OTP": {
+        const payload = message.payload as { email: string } | undefined;
+        if (!payload?.email) {
+          sendResponse({ success: false, error: "Email is required" });
+          break;
+        }
 
-case 'AUTH_RESEND_OTP': {
-  const payload = message.payload as { email: string } | undefined;
-  if (!payload?.email) {
-    sendResponse({ success: false, error: 'Email is required' });
-    break;
-  }
-
-  try {
-    await authManager.resendOtp(payload.email);
-    sendResponse({ success: true });
-  } catch (error) {
-    sendResponse({
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to resend',
-    });
-  }
-  break;
-}
+        try {
+          await authManager.resendOtp(payload.email);
+          sendResponse({ success: true });
+        } catch (error) {
+          sendResponse({
+            success: false,
+            error: error instanceof Error ? error.message : "Failed to resend",
+          });
+        }
+        break;
+      }
 
       case "AUTH_STATUS_REQUEST": {
         sendResponse({ success: true, data: authManager.getStatus() });
@@ -406,9 +542,7 @@ case 'AUTH_RESEND_OTP': {
           sendResponse({
             success: false,
             error:
-              error instanceof Error
-                ? error.message
-                : "Failed to toggle sync",
+              error instanceof Error ? error.message : "Failed to toggle sync",
           });
         }
         break;

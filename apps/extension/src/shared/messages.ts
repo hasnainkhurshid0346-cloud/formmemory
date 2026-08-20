@@ -69,6 +69,9 @@ export type MessageType =
 
 | 'AUTH_VERIFY_OTP'
 | 'AUTH_RESEND_OTP'
+
+| 'AI_CLASSIFY_FIELDS'
+| 'AI_MATCH_OPTIONS'
   ;
 
 // ─── Payloads ────────────────────────────────────────────────────────────────

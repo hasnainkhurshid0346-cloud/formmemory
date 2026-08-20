@@ -1,130 +1,128 @@
 /**
  * MatchingEngine
  *
- * Given a FieldClassification and a UserProfile, returns a MatchResult
- * containing the value we would suggest for that field.
- *
- * Delegates all safety decisions to the SafetyEngine.
+ * Matches classified fields against stored user profile data.
+ * Includes canonical fallbacks (e.g., CURRENT_JOB_TITLE <-> JOB_TITLE, CURRENT_COMPANY <-> COMPANY).
  */
 
 import type {
+  CanonicalFieldType,
   FieldClassification,
   FieldDescriptor,
-  FieldMatch,
   ProfileField,
-  ProfileFieldValue,
   UserProfile,
-} from '@formmemory/types';
-import type { FormContext } from '../safety/FormContext';
-import { safetyEngine } from '../safety/SafetyEngine';
-import { selectValue } from './ValueSelector';
+} from "@formmemory/types";
+import type { FormContext } from "../safety/FormContext";
 
-// ─── Engine Input ────────────────────────────────────────────────────────────
-
-export interface MatchInput {
-  descriptor: FieldDescriptor;
-  classification: FieldClassification;
-  profile: UserProfile | null;
-  context: FormContext;
-}
-
-// ─── Engine Result ───────────────────────────────────────────────────────────
-
-export interface MatchResult {
+export interface FieldMatchResult {
   matchedValue: string | null;
   selectionReason: string;
-  alternativeValues: ProfileFieldValue[];
-  source: FieldMatch['source'];
+  source: "profile" | "session" | "none";
 }
 
-// ─── Engine ──────────────────────────────────────────────────────────────────
+// ─── Canonical Fallbacks ──────────────────────────────────────────────────────
+// If a field is classified as KEY, check these profile fields in priority order.
+
+const CANONICAL_FALLBACKS: Partial<Record<CanonicalFieldType, CanonicalFieldType[]>> = {
+  // Job Title
+  JOB_TITLE: ['CURRENT_JOB_TITLE', 'JOB_TITLE', 'PREVIOUS_JOB_TITLE_1'],
+  CURRENT_JOB_TITLE: ['CURRENT_JOB_TITLE', 'JOB_TITLE'],
+
+  // Company
+  COMPANY: ['CURRENT_COMPANY', 'COMPANY', 'PREVIOUS_COMPANY_1'],
+  CURRENT_COMPANY: ['CURRENT_COMPANY', 'COMPANY'],
+
+  // Dates
+  CURRENT_JOB_START_DATE: ['CURRENT_JOB_START_DATE', 'EMPLOYMENT_START_DATE'],
+  CURRENT_JOB_END_DATE: ['CURRENT_JOB_END_DATE', 'EMPLOYMENT_END_DATE'],
+  EMPLOYMENT_START_DATE: ['CURRENT_JOB_START_DATE', 'EMPLOYMENT_START_DATE'],
+  EMPLOYMENT_END_DATE: ['CURRENT_JOB_END_DATE', 'EMPLOYMENT_END_DATE'],
+
+  // Websites & Links
+  WEBSITE: ['PERSONAL_WEBSITE', 'PORTFOLIO_URL', 'WEBSITE'],
+  PERSONAL_WEBSITE: ['PERSONAL_WEBSITE', 'PORTFOLIO_URL', 'WEBSITE'],
+  PORTFOLIO_URL: ['PORTFOLIO_URL', 'PERSONAL_WEBSITE', 'WEBSITE'],
+
+  // Salary
+  SALARY_EXPECTATION: ['SALARY_EXPECTATION', 'SALARY_EXPECTATION_MIN', 'CURRENT_SALARY'],
+
+  // Cover Letter
+  COVER_LETTER_TEXT: ['COVER_LETTER_TEXT', 'WHY_INTERESTED_IN_ROLE', 'WHY_INTERESTED_IN_COMPANY'],
+};
 
 export class MatchingEngine {
-  /**
-   * Match a single classification against the given profile.
-   */
-  match(input: MatchInput): MatchResult {
-    const { descriptor, classification, profile, context } = input;
-
-    // ── Safety gate ──
-    // The SafetyEngine is authoritative. If it says no, we skip regardless
-    // of everything else.
-    const safety = safetyEngine.shouldAutofill({ descriptor, classification, context });
-    if (!safety.allowed) {
-      return this.noMatch(`Safety blocked: ${safety.reasonMessage}`);
-    }
-
-    // ── Unknown fields ──
-    if (classification.canonicalField === 'UNKNOWN') {
-      return this.noMatch('Field type is unknown — nothing to match');
-    }
-
-    // ── No profile loaded ──
-    if (!profile) {
-      return this.noMatch('No active profile loaded yet');
-    }
-
-    // ── Find candidates ──
-    const candidates = profile.fields.filter(
-      (f) => f.canonicalField === classification.canonicalField
-    );
-
-    // ── Select one ──
-    const selection = selectValue(candidates);
-
-    if (!selection.selected) {
-      return this.noMatch(`No ${classification.canonicalField} value stored yet`);
-    }
-
-    return {
-      matchedValue: selection.selected.value,
-      selectionReason: selection.reason,
-      alternativeValues: selection.alternatives.map((alt) => this.toValueSummary(alt)),
-      source: 'profile',
-    };
-  }
-
-  /**
-   * Batch match many classifications against one profile.
-   */
   matchBatch(
     descriptors: FieldDescriptor[],
     classifications: FieldClassification[],
     profile: UserProfile | null,
-    context: FormContext
-  ): MatchResult[] {
-    return classifications.map((classification, i) => {
-      const descriptor = descriptors[i];
-      if (!descriptor) {
+    context: FormContext,
+  ): FieldMatchResult[] {
+    return descriptors.map((descriptor, i) => {
+      const classification = classifications[i];
+      if (!classification) {
         return {
           matchedValue: null,
-          selectionReason: 'Missing descriptor for classification',
-          alternativeValues: [],
-          source: 'none' as const,
+          selectionReason: "No classification available",
+          source: "none",
         };
       }
-      return this.match({ descriptor, classification, profile, context });
+
+      return this.matchField(descriptor, classification, profile, context);
     });
   }
 
-  // ─── Internal helpers ────────────────────────────────────────────────────
+  matchField(
+    _descriptor: FieldDescriptor,
+    classification: FieldClassification,
+    profile: UserProfile | null,
+    _context: FormContext,
+  ): FieldMatchResult {
+    if (!profile || profile.fields.length === 0) {
+      return {
+        matchedValue: null,
+        selectionReason: "No profile loaded or profile is empty",
+        source: "none",
+      };
+    }
 
-  private noMatch(reason: string): MatchResult {
-    return {
-      matchedValue: null,
-      selectionReason: reason,
-      alternativeValues: [],
-      source: 'none',
-    };
-  }
+    if (classification.canonicalField === "UNKNOWN" || classification.isSensitive) {
+      return {
+        matchedValue: null,
+        selectionReason: classification.isSensitive
+          ? "Field flagged as sensitive"
+          : "Field is unclassified",
+        source: "none",
+      };
+    }
 
-  private toValueSummary(field: ProfileField): ProfileFieldValue {
+    const targetCanonical = classification.canonicalField;
+    const searchKeys = CANONICAL_FALLBACKS[targetCanonical] ?? [targetCanonical];
+
+    // Search for matching field in user's profile across all fallback keys
+    let candidates: ProfileField[] = [];
+    for (const key of searchKeys) {
+      const matches = profile.fields.filter((f) => f.canonicalField === key);
+      if (matches.length > 0) {
+        candidates = matches;
+        break;
+      }
+    }
+
+    if (candidates.length === 0) {
+      return {
+        matchedValue: null,
+        selectionReason: `No value found for ${targetCanonical} in profile`,
+        source: "none",
+      };
+    }
+
+    // Prefer preferred field, else first saved candidate
+    const preferred = candidates.find((f) => f.isPreferred) ?? candidates[0]!;
+
     return {
-      profileFieldId: field.id,
-      canonicalField: field.canonicalField,
-      value: field.value,
-      label: field.label,
-      isPreferred: field.isPreferred,
+      matchedValue: preferred.value,
+      selectionReason: `Matched from profile (${preferred.canonicalField})`,
+      source: "profile",
     };
   }
 }

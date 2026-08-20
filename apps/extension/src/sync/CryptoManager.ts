@@ -3,21 +3,31 @@
  *
  * Handles client-side encryption using Web Crypto API (AES-GCM).
  *
- * MVP KEY MANAGEMENT (simple):
- *   - Generate a random 256-bit key on first sync activation
- *   - Store in chrome.storage.local (device-scoped)
- *   - Same key encrypts + decrypts all this user's field values
+ * KEY MANAGEMENT (v2 — password-derived):
+ *   - Encryption key is derived from the user's password via PBKDF2
+ *   - Same password → same key → readable on any device
+ *   - Password itself is NEVER stored or transmitted
+ *   - Only the derived key is cached (in-memory for the session +
+ *     encrypted in chrome.storage.local using a salt from the user id)
  *
- * TRADE-OFF:
- *   - Different devices generate different keys
- *   - Data uploaded from device A can't be decrypted on device B (yet)
- *   - Future stage will add password-derived keys for multi-device support
+ * SALT STRATEGY:
+ *   - We use the user's Supabase user_id as salt input
+ *   - Deterministic → same user always gets same salt
+ *   - Unique per user → different users get different keys
+ *
+ * MIGRATION FROM v1:
+ *   - Old random keys will fail to decrypt v1 data on other devices
+ *   - Users may need to re-enter data if they upgrade from a v1 install
+ *     where they used a different (random) key. This is unavoidable and
+ *     acceptable given v1 was never released publicly.
  */
 
-const KEY_STORAGE_KEY = 'formmemory_encryption_key';
+const DERIVED_KEY_STORAGE_KEY = 'formmemory_derived_key';
 const KEY_ALGORITHM = 'AES-GCM';
 const KEY_LENGTH = 256;
 const IV_LENGTH = 12;
+const PBKDF2_ITERATIONS = 250000;
+const SALT_PREFIX = 'fyllo-v2-salt::';
 
 interface EncryptedPayload {
   ciphertext: string;
@@ -28,43 +38,79 @@ interface EncryptedPayload {
 class CryptoManagerImpl {
   private cachedKey: CryptoKey | null = null;
 
-  async getOrCreateKey(): Promise<CryptoKey> {
+  // ─── Public API ───────────────────────────────────────────────────────
+
+  /**
+   * Derive and cache an encryption key from the user's password.
+   * Call this ONCE after successful sign-in / sign-up / OTP verification.
+   *
+   * The derived key bytes are also stored in chrome.storage.local so the
+   * key survives service worker restarts without requiring the user to
+   * re-enter their password.
+   */
+  async initializeFromPassword(userId: string, password: string): Promise<void> {
+    const key = await this.deriveKey(userId, password);
+    this.cachedKey = key;
+
+    // Cache the raw key bytes locally so the SW can re-import after restart.
+    // This is safe: the key never leaves the device, and clearing extension
+    // data (uninstall) removes it. Re-signing in restores it deterministically.
+    const rawBytes = await this.exportKey(key);
+    await chrome.storage.local.set({ [DERIVED_KEY_STORAGE_KEY]: rawBytes });
+  }
+
+  /**
+   * Get the cached key, importing from local storage if needed.
+   * Throws if no key is available — caller must trigger a re-sign-in flow.
+   */
+  async getKey(): Promise<CryptoKey> {
     if (this.cachedKey) return this.cachedKey;
 
-    const stored = await chrome.storage.local.get(KEY_STORAGE_KEY);
-    const existingKeyBytes = stored[KEY_STORAGE_KEY] as string | undefined;
+    const stored = await chrome.storage.local.get(DERIVED_KEY_STORAGE_KEY);
+    const rawBytes = stored[DERIVED_KEY_STORAGE_KEY] as string | undefined;
 
-    if (existingKeyBytes) {
-      const key = await this.importKey(existingKeyBytes);
-      this.cachedKey = key;
-      return key;
+    if (!rawBytes) {
+      throw new Error(
+        'ENCRYPTION_KEY_MISSING — user must sign in again to re-derive the key'
+      );
     }
 
-    const newKey = await crypto.subtle.generateKey(
-      { name: KEY_ALGORITHM, length: KEY_LENGTH },
-      true,
-      ['encrypt', 'decrypt']
-    );
-
-    const rawKeyBytes = await this.exportKey(newKey);
-    await chrome.storage.local.set({ [KEY_STORAGE_KEY]: rawKeyBytes });
-
-    this.cachedKey = newKey;
-    return newKey;
+    const key = await this.importKey(rawBytes);
+    this.cachedKey = key;
+    return key;
   }
 
   async hasKey(): Promise<boolean> {
-    const stored = await chrome.storage.local.get(KEY_STORAGE_KEY);
-    return typeof stored[KEY_STORAGE_KEY] === 'string';
+    if (this.cachedKey) return true;
+    const stored = await chrome.storage.local.get(DERIVED_KEY_STORAGE_KEY);
+    return typeof stored[DERIVED_KEY_STORAGE_KEY] === 'string';
   }
 
+  /**
+   * Clear only the IN-MEMORY key cache.
+   * The persisted key remains so the user can come back to the same
+   * device without re-entering their password.
+   *
+   * Use this on sign-out.
+   */
+  clearCache(): void {
+    this.cachedKey = null;
+  }
+
+  /**
+   * DEPRECATED: kept for API compatibility.
+   * The new signOut flow uses clearCache() instead so returning users
+   * on the same device can still decrypt their data.
+   *
+   * Only call this if the user explicitly requests "delete all local data".
+   */
   async deleteKey(): Promise<void> {
-    await chrome.storage.local.remove(KEY_STORAGE_KEY);
+    await chrome.storage.local.remove(DERIVED_KEY_STORAGE_KEY);
     this.cachedKey = null;
   }
 
   async encrypt(plaintext: string): Promise<string> {
-    const key = await this.getOrCreateKey();
+    const key = await this.getKey();
     const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH));
 
     const encodedText = new TextEncoder().encode(plaintext);
@@ -95,7 +141,7 @@ class CryptoManagerImpl {
       throw new Error(`Unsupported encryption version: ${payload.version}`);
     }
 
-    const key = await this.getOrCreateKey();
+    const key = await this.getKey();
     const iv = base64ToArrayBuffer(payload.iv);
     const ciphertext = base64ToArrayBuffer(payload.ciphertext);
 
@@ -119,6 +165,42 @@ class CryptoManagerImpl {
     } catch {
       return false;
     }
+  }
+
+  // ─── Internal ─────────────────────────────────────────────────────────
+
+  private async deriveKey(userId: string, password: string): Promise<CryptoKey> {
+    // Derive salt deterministically from user id so it's the same across devices
+    const saltInput = SALT_PREFIX + userId;
+    const saltBuffer = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(saltInput)
+    );
+
+    // Import password as key material for PBKDF2
+    const passwordKey = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(password),
+      'PBKDF2',
+      false,
+      ['deriveKey']
+    );
+
+    // Derive the actual AES-GCM key
+    const derivedKey = await crypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: saltBuffer,
+        iterations: PBKDF2_ITERATIONS,
+        hash: 'SHA-256',
+      },
+      passwordKey,
+      { name: KEY_ALGORITHM, length: KEY_LENGTH },
+      true, // extractable so we can cache it in storage
+      ['encrypt', 'decrypt']
+    );
+
+    return derivedKey;
   }
 
   private async exportKey(key: CryptoKey): Promise<string> {

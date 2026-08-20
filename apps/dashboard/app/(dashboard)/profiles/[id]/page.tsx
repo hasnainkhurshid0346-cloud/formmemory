@@ -1,18 +1,18 @@
-import { notFound } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import type { CanonicalFieldType } from '@formmemory/types';
-import { createClient } from '@/lib/supabase/server';
-import { ProfileFieldsSection } from '@/components/profiles/ProfileFieldsSection';
-import { EditProfileNameForm } from '@/components/profiles/EditProfileNameForm';
-import { DeleteProfileButton } from '@/components/profiles/DeleteProfileButton';
-import { AddFieldButton } from '@/components/profiles/AddFieldButton';
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import type { CanonicalFieldType } from "@formmemory/types";
+import { createClient } from "@/lib/supabase/server";
+import { ProfileFieldsSection } from "@/components/profiles/ProfileFieldsSection";
+import { EditProfileNameForm } from "@/components/profiles/EditProfileNameForm";
+import { DeleteProfileButton } from "@/components/profiles/DeleteProfileButton";
+import { AddFieldButton } from "@/components/profiles/AddFieldButton";
 import {
   CATEGORY_ORDER,
   CATEGORY_LABELS,
   getCategoryForField,
   type FieldCategory,
-} from '@/lib/field-categories';
+} from "@/lib/field-categories";
 
 interface Props {
   params: { id: string };
@@ -38,17 +38,17 @@ export default async function ProfileDetailPage({ params }: Props) {
 
   const [{ data: profile }, { data: fields }] = await Promise.all([
     supabase
-      .from('profiles')
-      .select('id, name, description, is_default')
-      .eq('id', params.id)
-      .is('deleted_at', null)
+      .from("profiles")
+      .select("id, name, description, is_default")
+      .eq("id", params.id)
+      .is("deleted_at", null)
       .single(),
     supabase
-      .from('profile_fields')
-      .select('*')
-      .eq('profile_id', params.id)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true }),
+      .from("profile_fields")
+      .select("*")
+      .eq("profile_id", params.id)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true }),
   ]);
 
   if (!profile) {
@@ -64,6 +64,17 @@ export default async function ProfileDetailPage({ params }: Props) {
     address: [],
     education: [],
     employment: [],
+    online_presence: [],
+    job_experience: [],
+    compensation: [],
+    availability: [],
+    work_authorization: [],
+    files: [],
+    cover_letter: [],
+    references: [],
+    eeo_demographics: [],
+    legal_questions: [],
+    referral: [],
     personal: [],
     family: [],
     document: [],
@@ -71,7 +82,9 @@ export default async function ProfileDetailPage({ params }: Props) {
   };
 
   allFields.forEach((field) => {
-    const category = getCategoryForField(field.canonical_field as CanonicalFieldType);
+    const category = getCategoryForField(
+      field.canonical_field as CanonicalFieldType,
+    );
     fieldsByCategory[category].push(field);
   });
 
@@ -98,12 +111,15 @@ export default async function ProfileDetailPage({ params }: Props) {
             isDefault={profile.is_default}
           />
           <div className="text-sm text-neutral-500 mt-2">
-            {totalFields} {totalFields === 1 ? 'field' : 'fields'} stored
+            {totalFields} {totalFields === 1 ? "field" : "fields"} stored
           </div>
         </div>
 
         {!profile.is_default && (
-          <DeleteProfileButton profileId={profile.id} profileName={profile.name} />
+          <DeleteProfileButton
+            profileId={profile.id}
+            profileName={profile.name}
+          />
         )}
       </div>
 
@@ -125,7 +141,7 @@ export default async function ProfileDetailPage({ params }: Props) {
                 categoryLabel={CATEGORY_LABELS[category]}
                 fields={fieldsByCategory[category]}
               />
-            )
+            ),
           )}
         </div>
       )}
